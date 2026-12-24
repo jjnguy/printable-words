@@ -6,7 +6,7 @@ import {
   buildWordPrintModel,
   exportGeometriesToBinarySTL,
   splitGraphemes
-} from './wordGenerators.js';
+} from './wordGenerators.js?v=5';
 
 const BUILTIN_FONTS = {
   // Round & Playful
@@ -398,11 +398,17 @@ function buildPrintBedReference(bedSizeMm = 220) {
   return group;
 }
 
+let lastCanvasW = 0;
+let lastCanvasH = 0;
+
 function onWindowResize() {
   const container = document.getElementById('canvasContainer');
   if (!container || !renderer || !camera) return;
   const w = Math.max(1, container.clientWidth);
   const h = Math.max(1, container.clientHeight);
+  if (w === lastCanvasW && h === lastCanvasH) return;
+  lastCanvasW = w;
+  lastCanvasH = h;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
@@ -810,12 +816,12 @@ function bindEvents() {
     });
   });
 
-  // Sample Preset Chips
+  // Sample Preset Chips (preserve current camera orientation!)
   document.querySelectorAll('.chip-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.text = btn.dataset.sample;
       syncUIFromState();
-      rebuildWordNow(true);
+      rebuildWordNow(false);
     });
   });
 
@@ -988,18 +994,18 @@ function bindEvents() {
     });
   };
 
-  bindSelect('selArrangement', 'arrangement', true);
+  bindSelect('selArrangement', 'arrangement', false);
   bindSelect('selRowAlign', 'rowAlign', false);
   bindSelect('selBorderOverlap', 'borderOverlapMode', false);
   bindSelect('selHangingLoop', 'hangingLoop', false);
 
-  // Reset Customization Defaults
+  // Reset Customization Defaults (preserve current camera orientation!)
   document.getElementById('btnResetAll').addEventListener('click', () => {
     const keepCase = state.cfg.textCase;
     state.cfg = createDefaultConfig();
     state.cfg.textCase = keepCase;
     syncUIFromState();
-    rebuildWordNow(true);
+    rebuildWordNow(false);
     showToast('Reset arrangement, border & texture settings to defaults');
   });
 

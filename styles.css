@@ -990,4 +990,11 @@ select:focus {
   input[type="range"] {
     height: 8px;
   }
+
+  /* Avoid nested scroll trap inside mobile bottom-sheet drawer */
+  .font-grid {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
+  }
 }
