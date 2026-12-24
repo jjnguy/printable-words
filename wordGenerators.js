@@ -452,18 +452,367 @@ function sampleCubic(p0, p1, p2, p3, segs = 16, out) {
   }
 }
 
+/* ============================================================================
+ * Built-In 3D-Printable Vector Emoji Shapes & Unicode Grapheme Splitter
+ * ============================================================================ */
+
+export function splitGraphemes(str) {
+  if (!str) return [];
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    const seg = new Intl.Segmenter('en', { granularity: 'grapheme' });
+    return Array.from(seg.segment(str), (s) => s.segment);
+  }
+  return Array.from(str.replace(/[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, ''));
+}
+
+function normalizeEmojiKey(grapheme) {
+  const stripped = (grapheme || '').replace(/[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '');
+  const map = {
+    '❤': 'heart', '♥': 'heart', '♡': 'heart', '💖': 'heart', '💗': 'heart',
+    '💓': 'heart', '💕': 'heart', '💘': 'heart', '💝': 'heart', '💞': 'heart',
+    '💟': 'heart', '❣': 'heart', '🖤': 'heart', '🤍': 'heart', '💙': 'heart',
+    '💚': 'heart', '💛': 'heart', '🧡': 'heart', '💜': 'heart', '🤎': 'heart',
+    '🩷': 'heart', '🩵': 'heart', '🩶': 'heart', '🫶': 'heart',
+    '⭐': 'star', '★': 'star', '☆': 'star', '🌟': 'star', '🌠': 'star',
+    '✨': 'sparkle', '✦': 'sparkle', '✧': 'sparkle', '✴': 'sparkle',
+    '😊': 'smiley', '🙂': 'smiley', '😀': 'smiley', '😃': 'smiley',
+    '😄': 'smiley', '😁': 'smiley', '☺': 'smiley', '☻': 'smiley',
+    '😍': 'heart_eyes', '🥰': 'heart_eyes',
+    '🐾': 'paw',
+    '👑': 'crown',
+    '⚡': 'bolt',
+    '🌸': 'flower', '✿': 'flower', '❀': 'flower', '🌼': 'flower', '🌺': 'flower', '🌻': 'flower',
+    '🌙': 'moon', '☾': 'moon', '☽': 'moon',
+    '☁': 'cloud', '⛅': 'cloud',
+    '🍀': 'clover', '☘': 'clover',
+    '🎵': 'music', '🎶': 'music', '♪': 'music', '♫': 'music',
+    '🔥': 'flame',
+    '💎': 'gem', '♦': 'gem', '◆': 'gem',
+    '☀': 'sun', '🌞': 'sun'
+  };
+  return map[stripped] || null;
+}
+
+function makeEllipsePts(cx, cy, rx, ry, rotRad = 0, segs = 36) {
+  const pts = [];
+  const cosR = Math.cos(rotRad);
+  const sinR = Math.sin(rotRad);
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const lx = Math.cos(a) * rx;
+    const ly = Math.sin(a) * ry;
+    pts.push({
+      x: cx + lx * cosR - ly * sinR,
+      y: cy + lx * sinR + ly * cosR
+    });
+  }
+  return pts;
+}
+
+function makeHeartPts(cx, cyBottom, height) {
+  // Smooth 4-cubic-Bezier plump heart normalized to actual height = `height`, bottom tip at (cx, cyBottom)
+  const rawPeak = 0.941;
+  const s = height / rawPeak;
+  const pt = (nx, ny) => ({ x: cx + nx * s, y: cyBottom + ny * s });
+
+  const p0 = pt(0, 0);
+  const contours = [p0];
+  sampleCubic(p0, pt(0.13, 0.10), pt(0.56, 0.35), pt(0.56, 0.66), 20, contours);
+  sampleCubic(pt(0.56, 0.66), pt(0.56, 0.96), pt(0.18, 1.04), pt(0, 0.77), 20, contours);
+  sampleCubic(pt(0, 0.77), pt(-0.18, 1.04), pt(-0.56, 0.96), pt(-0.56, 0.66), 20, contours);
+  sampleCubic(pt(-0.56, 0.66), pt(-0.56, 0.35), pt(-0.13, 0.10), p0, 20, contours);
+  contours.pop();
+  return contours;
+}
+
+function strokeOpenPolylineRound(pts, radiusMm) {
+  const CL = window.ClipperLib;
+  const co = new CL.ClipperOffset(2.0, 0.04 * CLIPPER_SCALE);
+  co.AddPath(toClipperPath(pts), CL.JoinType.jtRound, CL.EndType.etOpenRound);
+  const out = new CL.Paths();
+  co.Execute(out, radiusMm * CLIPPER_SCALE);
+  return out;
+}
+
+function roundSharpCornersCPaths(cPaths, radiusMm) {
+  const CL = window.ClipperLib;
+  const inset = clipperOffsetPaths(cPaths, -radiusMm, CL.JoinType.jtRound);
+  if (!inset.length) return cPaths;
+  return clipperOffsetPaths(inset, radiusMm, CL.JoinType.jtRound);
+}
+
+/**
+ * Generates clean, bold, 3D-printer-optimized Clipper paths in mm (Y-up, resting on y = 0)
+ * for supported emojis so they receive raised borders, interior textures, and auto-packing!
+ */
+function getBuiltinEmojiCPaths(grapheme, capHeightMm) {
+  const CL = window.ClipperLib;
+  const kind = normalizeEmojiKey(grapheme);
+  if (!kind) return null;
+
+  const H = capHeightMm * 0.96;
+
+  if (kind === 'heart') {
+    return toClipperPaths([makeHeartPts(0, 0, H)]);
+  }
+
+  if (kind === 'star') {
+    const outerR = H * 0.54;
+    const innerR = H * 0.255;
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? outerR : innerR;
+      pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+    let paths = roundSharpCornersCPaths(toClipperPaths([pts]), H * 0.028);
+    const box = computeCPathsBBox(paths);
+    return translateCPaths(paths, -box.cx, -box.minY);
+  }
+
+  if (kind === 'sparkle') {
+    const r = H * 0.50;
+    const w = H * 0.13;
+    const top = { x: 0, y: r };
+    const right = { x: r, y: 0 };
+    const bot = { x: 0, y: -r };
+    const left = { x: -r, y: 0 };
+    const pts = [top];
+    sampleQuadratic(top, { x: w, y: w }, right, 14, pts);
+    sampleQuadratic(right, { x: w, y: -w }, bot, 14, pts);
+    sampleQuadratic(bot, { x: -w, y: -w }, left, 14, pts);
+    sampleQuadratic(left, { x: -w, y: w }, top, 14, pts);
+    pts.pop();
+    let paths = roundSharpCornersCPaths(toClipperPaths([pts]), H * 0.022);
+    const box = computeCPathsBBox(paths);
+    return translateCPaths(paths, -box.cx, -box.minY);
+  }
+
+  if (kind === 'smiley' || kind === 'heart_eyes') {
+    const R = H * 0.50;
+    const cy = R;
+    const face = toClipperPaths([makeEllipsePts(0, cy, R, R, 0, 56)]);
+
+    let eyes;
+    if (kind === 'heart_eyes') {
+      const eyeL = makeHeartPts(-H * 0.175, cy + H * 0.02, H * 0.21);
+      const eyeR = makeHeartPts(H * 0.175, cy + H * 0.02, H * 0.21);
+      eyes = toClipperPaths([eyeL, eyeR]);
+    } else {
+      const eyeL = makeEllipsePts(-H * 0.165, cy + H * 0.11, H * 0.068, H * 0.095, 0, 24);
+      const eyeR = makeEllipsePts(H * 0.165, cy + H * 0.11, H * 0.068, H * 0.095, 0, 24);
+      eyes = toClipperPaths([eyeL, eyeR]);
+    }
+
+    const smileArc = [];
+    const smileR = H * 0.235;
+    const smileCy = cy - H * 0.02;
+    for (let i = 0; i <= 18; i++) {
+      const a = THREE.MathUtils.degToRad(-148 + (116 * i) / 18);
+      smileArc.push({ x: Math.cos(a) * smileR, y: smileCy + Math.sin(a) * smileR });
+    }
+    const mouth = strokeOpenPolylineRound(smileArc, H * 0.052);
+    const cutouts = clipperExecutePaths(CL.ClipType.ctUnion, eyes, mouth);
+    return clipperExecutePaths(CL.ClipType.ctDifference, face, cutouts);
+  }
+
+  if (kind === 'paw') {
+    // Tri-lobed main palm pad + 4 separate oval toe beans (auto-pushed together with border differentiation!)
+    const padCenter = toClipperPaths([makeEllipsePts(0, H * 0.27, H * 0.22, H * 0.20, 0, 32)]);
+    const padLeft = toClipperPaths([makeEllipsePts(-H * 0.15, H * 0.17, H * 0.175, H * 0.16, 0.25, 28)]);
+    const padRight = toClipperPaths([makeEllipsePts(H * 0.15, H * 0.17, H * 0.175, H * 0.16, -0.25, 28)]);
+    let palm = clipperExecutePaths(CL.ClipType.ctUnion, padCenter, padLeft);
+    palm = clipperExecutePaths(CL.ClipType.ctUnion, palm, padRight);
+
+    const toes = toClipperPaths([
+      makeEllipsePts(-H * 0.33, H * 0.56, H * 0.098, H * 0.145, 0.38, 28),
+      makeEllipsePts(-H * 0.12, H * 0.74, H * 0.098, H * 0.152, 0.13, 28),
+      makeEllipsePts(H * 0.12, H * 0.74, H * 0.098, H * 0.152, -0.13, 28),
+      makeEllipsePts(H * 0.33, H * 0.56, H * 0.098, H * 0.145, -0.38, 28)
+    ]);
+    const all = [...palm, ...toes];
+    const box = computeCPathsBBox(all);
+    return translateCPaths(all, -box.cx, -box.minY);
+  }
+
+  if (kind === 'crown') {
+    const body = toClipperPaths([[
+      { x: -H * 0.44, y: 0 },
+      { x: H * 0.44, y: 0 },
+      { x: H * 0.52, y: H * 0.72 },
+      { x: H * 0.23, y: H * 0.40 },
+      { x: 0, y: H * 0.84 },
+      { x: -H * 0.23, y: H * 0.40 },
+      { x: -H * 0.52, y: H * 0.72 }
+    ]]);
+    const tips = toClipperPaths([
+      makeEllipsePts(-H * 0.50, H * 0.75, H * 0.088, H * 0.088, 0, 24),
+      makeEllipsePts(0, H * 0.88, H * 0.096, H * 0.096, 0, 24),
+      makeEllipsePts(H * 0.50, H * 0.75, H * 0.088, H * 0.088, 0, 24)
+    ]);
+    return clipperExecutePaths(CL.ClipType.ctUnion, body, tips);
+  }
+
+  if (kind === 'bolt') {
+    const pts = [
+      { x: H * 0.08, y: H * 1.02 },
+      { x: -H * 0.34, y: H * 0.44 },
+      { x: -H * 0.04, y: H * 0.44 },
+      { x: -H * 0.14, y: 0 },
+      { x: H * 0.34, y: H * 0.58 },
+      { x: H * 0.04, y: H * 0.58 }
+    ];
+    return toClipperPaths([pts]);
+  }
+
+  if (kind === 'flower') {
+    const cy = H * 0.50;
+    const ringR = H * 0.235;
+    const petalR = H * 0.245;
+    let petals = [];
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const p = toClipperPaths([
+        makeEllipsePts(Math.cos(a) * ringR, cy + Math.sin(a) * ringR, petalR, petalR, 0, 32)
+      ]);
+      petals = petals.length ? clipperExecutePaths(CL.ClipType.ctUnion, petals, p) : p;
+    }
+    const hole = toClipperPaths([makeEllipsePts(0, cy, H * 0.115, H * 0.115, 0, 28)]);
+    const res = clipperExecutePaths(CL.ClipType.ctDifference, petals, hole);
+    const box = computeCPathsBBox(res);
+    return translateCPaths(res, -box.cx, -box.minY);
+  }
+
+  if (kind === 'moon') {
+    const R = H * 0.50;
+    const outer = toClipperPaths([makeEllipsePts(0, R, R, R, 0, 56)]);
+    const bite = toClipperPaths([makeEllipsePts(H * 0.21, R + H * 0.06, H * 0.385, H * 0.385, 0, 48)]);
+    let crescent = clipperExecutePaths(CL.ClipType.ctDifference, outer, bite);
+    crescent = roundSharpCornersCPaths(crescent, H * 0.032);
+    const box = computeCPathsBBox(crescent);
+    return translateCPaths(crescent, -box.cx, -box.minY);
+  }
+
+  if (kind === 'cloud') {
+    const base = strokeOpenPolylineRound([{ x: -H * 0.34, y: H * 0.20 }, { x: H * 0.34, y: H * 0.20 }], H * 0.20);
+    const puffs = [
+      makeEllipsePts(-H * 0.22, H * 0.36, H * 0.23, H * 0.23, 0, 32),
+      makeEllipsePts(H * 0.04, H * 0.46, H * 0.27, H * 0.27, 0, 36),
+      makeEllipsePts(H * 0.28, H * 0.32, H * 0.21, H * 0.21, 0, 32)
+    ];
+    let cloud = base;
+    for (const pf of puffs) {
+      cloud = clipperExecutePaths(CL.ClipType.ctUnion, cloud, toClipperPaths([pf]));
+    }
+    const box = computeCPathsBBox(cloud);
+    return translateCPaths(cloud, -box.cx, -box.minY);
+  }
+
+  if (kind === 'clover') {
+    const cy = H * 0.56;
+    const off = H * 0.185;
+    const leafR = H * 0.215;
+    let leaves = [];
+    for (const [dx, dy] of [[-off, off], [off, off], [-off, -off], [off, -off]]) {
+      const lf = toClipperPaths([makeEllipsePts(dx, cy + dy, leafR, leafR, 0, 28)]);
+      leaves = leaves.length ? clipperExecutePaths(CL.ClipType.ctUnion, leaves, lf) : lf;
+    }
+    const stem = strokeOpenPolylineRound([
+      { x: 0, y: cy },
+      { x: H * 0.03, y: H * 0.24 },
+      { x: H * 0.14, y: H * 0.06 }
+    ], H * 0.065);
+    const clover = clipperExecutePaths(CL.ClipType.ctUnion, leaves, stem);
+    const box = computeCPathsBBox(clover);
+    return translateCPaths(clover, -box.cx, -box.minY);
+  }
+
+  if (kind === 'music') {
+    const head1 = toClipperPaths([makeEllipsePts(-H * 0.24, H * 0.16, H * 0.165, H * 0.13, 0.32, 28)]);
+    const head2 = toClipperPaths([makeEllipsePts(H * 0.22, H * 0.23, H * 0.165, H * 0.13, 0.32, 28)]);
+    const stemW = H * 0.115;
+    const stem1 = toClipperPaths([[
+      { x: -H * 0.24 + H * 0.14 - stemW, y: H * 0.16 },
+      { x: -H * 0.24 + H * 0.14, y: H * 0.16 },
+      { x: -H * 0.24 + H * 0.14, y: H * 0.86 },
+      { x: -H * 0.24 + H * 0.14 - stemW, y: H * 0.86 }
+    ]]);
+    const stem2 = toClipperPaths([[
+      { x: H * 0.22 + H * 0.14 - stemW, y: H * 0.23 },
+      { x: H * 0.22 + H * 0.14, y: H * 0.23 },
+      { x: H * 0.22 + H * 0.14, y: H * 0.96 },
+      { x: H * 0.22 + H * 0.14 - stemW, y: H * 0.96 }
+    ]]);
+    const beam = toClipperPaths([[
+      { x: -H * 0.24 + H * 0.14 - stemW, y: H * 0.72 },
+      { x: H * 0.22 + H * 0.14, y: H * 0.82 },
+      { x: H * 0.22 + H * 0.14, y: H * 0.98 },
+      { x: -H * 0.24 + H * 0.14 - stemW, y: H * 0.88 }
+    ]]);
+    let note = clipperExecutePaths(CL.ClipType.ctUnion, head1, head2);
+    note = clipperExecutePaths(CL.ClipType.ctUnion, note, stem1);
+    note = clipperExecutePaths(CL.ClipType.ctUnion, note, stem2);
+    note = clipperExecutePaths(CL.ClipType.ctUnion, note, beam);
+    const box = computeCPathsBBox(note);
+    return translateCPaths(note, -box.cx, -box.minY);
+  }
+
+  if (kind === 'flame') {
+    const p0 = { x: 0, y: 0 };
+    const pts = [p0];
+    sampleCubic(p0, { x: H * 0.28, y: 0 }, { x: H * 0.42, y: H * 0.22 }, { x: H * 0.38, y: H * 0.48 }, 18, pts);
+    sampleCubic({ x: H * 0.38, y: H * 0.48 }, { x: H * 0.34, y: H * 0.72 }, { x: H * 0.10, y: H * 0.84 }, { x: H * 0.04, y: H * 1.0 }, 18, pts);
+    sampleCubic({ x: H * 0.04, y: H * 1.0 }, { x: -H * 0.18, y: H * 0.86 }, { x: -H * 0.38, y: H * 0.64 }, { x: -H * 0.38, y: H * 0.40 }, 18, pts);
+    sampleCubic({ x: -H * 0.38, y: H * 0.40 }, { x: -H * 0.38, y: H * 0.18 }, { x: -H * 0.24, y: 0 }, p0, 18, pts);
+    pts.pop();
+    const outer = toClipperPaths([pts]);
+    const coreHole = toClipperPaths([makeEllipsePts(0, H * 0.25, H * 0.105, H * 0.145, 0, 24)]);
+    return clipperExecutePaths(CL.ClipType.ctDifference, outer, coreHole);
+  }
+
+  if (kind === 'gem') {
+    return toClipperPaths([[
+      { x: -H * 0.29, y: H * 0.94 },
+      { x: H * 0.29, y: H * 0.94 },
+      { x: H * 0.50, y: H * 0.64 },
+      { x: 0, y: 0 },
+      { x: -H * 0.50, y: H * 0.64 }
+    ]]);
+  }
+
+  if (kind === 'sun') {
+    const outerR = H * 0.51;
+    const innerR = H * 0.35;
+    const pts = [];
+    const rays = 8;
+    for (let i = 0; i < rays * 2; i++) {
+      const a = (i * Math.PI) / rays;
+      const r = i % 2 === 0 ? outerR : innerR;
+      pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+    let sun = roundSharpCornersCPaths(toClipperPaths([pts]), H * 0.025);
+    const hole = toClipperPaths([makeEllipsePts(0, 0, H * 0.16, H * 0.16, 0, 32)]);
+    sun = clipperExecutePaths(CL.ClipType.ctDifference, sun, hole);
+    const box = computeCPathsBBox(sun);
+    return translateCPaths(sun, -box.cx, -box.minY);
+  }
+
+  return null;
+}
+
 /**
  * Extracts raw 2D contours in physical mm (Y-up!) for a character from either:
  * - An opentype.js Font instance (`fontSource.kind === 'opentype'`)
  * - A Three.js Font instance (`fontSource.kind === 'three'`)
  */
 function getRawCharPolygonsMm(fontSource, ch, capHeightMm) {
+  if (!ch || /^[\uFE0E\uFE0F\u200D]+$/u.test(ch)) return [];
   if (fontSource.kind === 'opentype') {
     const font = fontSource.font;
     const capUnits = fontSource.capHeightUnits;
     const scale = capHeightMm / capUnits;
     const glyph = font.charToGlyph(ch);
-    if (!glyph) return [];
+    if (!glyph || glyph.index === 0) return [];
 
     const otPath = glyph.getPath(0, 0, font.unitsPerEm);
     const contours = [];
@@ -500,6 +849,7 @@ function getRawCharPolygonsMm(fontSource, ch, capHeightMm) {
 
   if (fontSource.kind === 'three') {
     const threeFont = fontSource.font;
+    if (threeFont.data && threeFont.data.glyphs && !threeFont.data.glyphs[ch]) return [];
     const scale = capHeightMm / fontSource.capHeightUnits;
     const shapes = threeFont.generateShapes(ch, fontSource.capHeightUnits);
     const contours = [];
@@ -561,10 +911,15 @@ export function prepareFontSource(rawFont, kind = 'opentype') {
  */
 function buildCharacterGlyph(fontSource, ch, cfg) {
   const CL = window.ClipperLib;
-  const rawPolys = getRawCharPolygonsMm(fontSource, ch, cfg.letterHeightMm);
-  if (!rawPolys.length) return null;
-
-  let cPaths = toClipperPaths(rawPolys);
+  const builtinEmojiPaths = getBuiltinEmojiCPaths(ch, cfg.letterHeightMm);
+  let cPaths;
+  if (builtinEmojiPaths && builtinEmojiPaths.length) {
+    cPaths = builtinEmojiPaths;
+  } else {
+    const rawPolys = getRawCharPolygonsMm(fontSource, ch, cfg.letterHeightMm);
+    if (!rawPolys.length) return null;
+    cPaths = toClipperPaths(rawPolys);
+  }
   if (!cPaths.length) return null;
 
   // Union with NonZero fill rule so overlapping strokes in display/script fonts weld cleanly
@@ -603,72 +958,87 @@ function buildCharacterGlyph(fontSource, ch, cfg) {
     }
   ];
 
-  let clusterCPaths = [...islands[0].cPaths];
+  const primaryPaths = islands[0].cPaths;
+  let clusterCPaths = [...primaryPaths];
 
-  // Push any secondary islands (dots on 'i', 'j', '!', '?', umlauts, accents, quotes) into the main body
+  // Push any secondary islands (dots on 'i', 'j', '!', '?', umlauts, paw toes, quotes) into the body
   for (let idx = 1; idx < islands.length; idx++) {
-    let movingPaths = islands[idx].cPaths;
+    const origMovingPaths = islands[idx].cPaths;
+    let movingPaths = origMovingPaths;
     const mBox = computeCPathsBBox(movingPaths);
-    const cBox = computeCPathsBBox(clusterCPaths);
+
+    // Prefer attaching directly to the primary body (e.g. all 4 paw toes -> palm pad, both umlaut dots -> letter)
+    // unless another already-attached island is substantially closer (e.g. 3-dot vertical ellipsis).
+    const brPrimary = findShortestBridgeVector(primaryPaths, movingPaths);
+    const brCluster = idx === 1 ? brPrimary : findShortestBridgeVector(clusterCPaths, movingPaths);
+    const targetPaths = brPrimary.dist <= brCluster.dist * 1.45 ? primaryPaths : clusterCPaths;
+    const targetBridge = targetPaths === primaryPaths ? brPrimary : brCluster;
+    const tBox = computeCPathsBBox(targetPaths);
 
     const effOverlap = Math.min(
       cfg.dotOverlapMm,
-      Math.max(0.45, Math.min(mBox.width, mBox.height) * 0.42),
-      Math.max(0.45, Math.min(cBox.width, cBox.height) * 0.42)
+      Math.max(0.55, Math.min(mBox.width, mBox.height) * 0.42),
+      Math.max(0.55, Math.min(tBox.width, tBox.height) * 0.42)
     );
 
-    const xOverlap = Math.min(mBox.maxX, cBox.maxX) - Math.max(mBox.minX, cBox.minX);
+    const xOverlap = Math.min(mBox.maxX, tBox.maxX) - Math.max(mBox.minX, tBox.minX);
+    const minSubstantialXOverlap = Math.max(1.1, Math.min(mBox.width, tBox.width) * 0.42);
     const isNestedInsideBBox =
-      mBox.minX > cBox.minX && mBox.maxX < cBox.maxX &&
-      mBox.minY > cBox.minY && mBox.maxY < cBox.maxY;
+      mBox.minX > tBox.minX && mBox.maxX < tBox.maxX &&
+      mBox.minY > tBox.minY && mBox.maxY < tBox.maxY;
     let shifted = false;
 
-    if (xOverlap >= 0.45 && !isNestedInsideBBox) {
+    if (xOverlap >= minSubstantialXOverlap && !isNestedInsideBBox) {
       // Pure vertical slide using vertical scanline envelope across overlapping X columns
-      const clusterEnv = buildVerticalScanEnvelope(clusterCPaths, 0.18);
+      const targetEnv = buildVerticalScanEnvelope(targetPaths, 0.18);
       const movingEnv = buildVerticalScanEnvelope(movingPaths, 0.18);
 
-      if (mBox.cy >= cBox.cy) {
-        // Dot/accent is ABOVE stem (e.g. 'i', 'j', 'ä', 'ñ', 'é') -> slide dot straight down
+      if (mBox.cy >= tBox.cy) {
+        // Dot/accent/toe is ABOVE body (e.g. 'i', 'j', 'ä', 'ñ', inner paw toes) -> slide straight down
         let dyTouch = -Infinity;
         for (const [bin, mRec] of movingEnv.entries()) {
-          const cRec = clusterEnv.get(bin);
+          const cRec = targetEnv.get(bin);
           if (cRec) {
             const cand = cRec.max - mRec.min;
             if (cand > dyTouch) dyTouch = cand;
           }
         }
         if (Number.isFinite(dyTouch)) {
-          const dy = dyTouch - effOverlap;
-          movingPaths = translateCPaths(movingPaths, 0, dy);
-          shifted = true;
+          const candidate = translateCPaths(origMovingPaths, 0, dyTouch - effOverlap);
+          const inter = clipperExecutePaths(CL.ClipType.ctIntersection, targetPaths, candidate);
+          if (inter.length > 0) {
+            movingPaths = candidate;
+            shifted = true;
+          }
         }
       } else {
-        // Dot is BELOW stem (e.g. '!', '?', ';') -> slide dot up to touch stem, then restore baseline below
+        // Dot is BELOW body (e.g. '!', '?', ';') -> slide dot up to touch stem, then restore baseline below
         let dyTouch = Infinity;
         for (const [bin, mRec] of movingEnv.entries()) {
-          const cRec = clusterEnv.get(bin);
+          const cRec = targetEnv.get(bin);
           if (cRec) {
             const cand = cRec.min - mRec.max;
             if (cand < dyTouch) dyTouch = cand;
           }
         }
         if (Number.isFinite(dyTouch)) {
-          const dy = dyTouch + effOverlap;
-          movingPaths = translateCPaths(movingPaths, 0, dy);
-          shifted = true;
+          const candidate = translateCPaths(origMovingPaths, 0, dyTouch + effOverlap);
+          const inter = clipperExecutePaths(CL.ClipType.ctIntersection, targetPaths, candidate);
+          if (inter.length > 0) {
+            movingPaths = candidate;
+            shifted = true;
+          }
         }
       }
     }
 
     if (!shifted) {
-      // General 2D shortest-bridge slide (e.g. '%', '"', or 'j' with horizontally offset dot)
-      const bridge = findShortestBridgeVector(clusterCPaths, movingPaths);
-      if (bridge.dist > 1e-4) {
-        const ux = bridge.dx / bridge.dist;
-        const uy = bridge.dy / bridge.dist;
-        const moveDist = bridge.dist + effOverlap;
-        movingPaths = translateCPaths(movingPaths, ux * moveDist, uy * moveDist);
+      // Radial / 2D shortest-bridge slide (e.g. outer paw toes, '%', '"', or 'j' with offset dot)
+      if (targetBridge.dist > 1e-4) {
+        const ux = targetBridge.dx / targetBridge.dist;
+        const uy = targetBridge.dy / targetBridge.dist;
+        const moveDist = targetBridge.dist + effOverlap;
+        movingPaths = translateCPaths(origMovingPaths, ux * moveDist, uy * moveDist);
       }
     }
 
@@ -902,7 +1272,7 @@ function buildLayoutComponents(fontSource, rawText, cfg) {
       const wordClusters = [];
       for (const w of words) {
         const wGlyphs = [];
-        for (const ch of Array.from(w)) {
+        for (const ch of splitGraphemes(w)) {
           const g = buildCharacterGlyph(fontSource, ch, cfg);
           if (g) wGlyphs.push(g);
         }
@@ -976,7 +1346,7 @@ function buildLayoutComponents(fontSource, rawText, cfg) {
       }
     } else {
       const rowGlyphs = [];
-      for (const ch of Array.from(rowStr)) {
+      for (const ch of splitGraphemes(rowStr)) {
         const g = buildCharacterGlyph(fontSource, ch, cfg);
         if (g) rowGlyphs.push(g);
       }

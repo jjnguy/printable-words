@@ -4,7 +4,8 @@ import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import {
   prepareFontSource,
   buildWordPrintModel,
-  exportGeometriesToBinarySTL
+  exportGeometriesToBinarySTL,
+  splitGraphemes
 } from './wordGenerators.js';
 
 const BUILTIN_FONTS = {
@@ -482,7 +483,7 @@ function syncContextualVisibility() {
 }
 
 function syncUIFromState() {
-  const cleanLen = (state.text || '').replace(/\s+/g, '').length;
+  const cleanLen = splitGraphemes((state.text || '').replace(/\s+/g, '')).length;
   document.getElementById('charCountBadge').textContent = `${cleanLen} char${cleanLen === 1 ? '' : 's'}`;
 
   const wordInp = document.getElementById('wordInput');
@@ -564,10 +565,25 @@ function syncUIFromState() {
 
 function sanitizeFilenameSlug(str) {
   const slug = (str || 'word')
+    .replace(/[❤♥♡💖💗💓💕💘💝💞💟❣🖤🤍💙💚💛🧡💜🤎🩷🩵🩶🫶]/gu, 'heart')
+    .replace(/[⭐★☆🌟🌠]/gu, 'star')
+    .replace(/[✨✦✧✴]/gu, 'sparkle')
+    .replace(/[😊🙂😀😃😄😁☺☻😍🥰]/gu, 'smile')
+    .replace(/🐾/gu, 'paw')
+    .replace(/👑/gu, 'crown')
+    .replace(/⚡/gu, 'bolt')
+    .replace(/[🌸✿❀🌼🌺🌻]/gu, 'flower')
+    .replace(/[🌙☾☽]/gu, 'moon')
+    .replace(/[☁⛅]/gu, 'cloud')
+    .replace(/[🍀☘]/gu, 'clover')
+    .replace(/[🎵🎶♪♫]/gu, 'music')
+    .replace(/🔥/gu, 'flame')
+    .replace(/[💎♦◆]/gu, 'gem')
+    .replace(/[☀🌞]/gu, 'sun')
     .trim()
     .replace(/\s+/g, '_')
     .replace(/[^a-zA-Z0-9_-]/g, '')
-    .slice(0, 32);
+    .slice(0, 36);
   return slug || 'printable_word';
 }
 
@@ -683,6 +699,24 @@ function bindEvents() {
 
   document.getElementById('mobileWordInput').addEventListener('input', (e) => {
     onTextEdit(e.target.value, false);
+  });
+
+  // Quick Emoji Insert Bar (inserts at cursor or appends cleanly)
+  document.querySelectorAll('.emoji-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const emoji = btn.dataset.emoji;
+      const inp = document.getElementById('wordInput');
+      const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : state.text.length;
+      const end = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : state.text.length;
+      const nextVal = state.text.slice(0, start) + emoji + state.text.slice(end);
+      state.text = nextVal;
+      inp.value = nextVal;
+      const newCaret = start + emoji.length;
+      inp.focus();
+      inp.setSelectionRange(newCaret, newCaret);
+      syncUIFromState();
+      rebuildWordNow(false);
+    });
   });
 
   // Sample Preset Chips

@@ -73,16 +73,38 @@
             rows="2"
             maxlength="48"
             spellcheck="false"
-            placeholder="Type a word or short phrase..."
+            placeholder="Type a word, phrase, or ❤️ emoji..."
           >print</textarea>
+
+          <div class="emoji-bar-wrap">
+            <span class="emoji-bar-label">Insert Emoji:</span>
+            <div class="emoji-bar" id="emojiBar" aria-label="Insert 3D-printable emoji">
+              <button type="button" class="emoji-btn" data-emoji="❤️" title="Heart">❤️</button>
+              <button type="button" class="emoji-btn" data-emoji="⭐" title="Star">⭐</button>
+              <button type="button" class="emoji-btn" data-emoji="✨" title="Sparkle">✨</button>
+              <button type="button" class="emoji-btn" data-emoji="😊" title="Smiley">😊</button>
+              <button type="button" class="emoji-btn" data-emoji="😍" title="Heart Eyes">😍</button>
+              <button type="button" class="emoji-btn" data-emoji="🐾" title="Paw Print">🐾</button>
+              <button type="button" class="emoji-btn" data-emoji="👑" title="Crown">👑</button>
+              <button type="button" class="emoji-btn" data-emoji="⚡" title="Lightning">⚡</button>
+              <button type="button" class="emoji-btn" data-emoji="🌸" title="Flower">🌸</button>
+              <button type="button" class="emoji-btn" data-emoji="🌙" title="Crescent Moon">🌙</button>
+              <button type="button" class="emoji-btn" data-emoji="☁️" title="Cloud">☁️</button>
+              <button type="button" class="emoji-btn" data-emoji="🍀" title="Clover">🍀</button>
+              <button type="button" class="emoji-btn" data-emoji="🎵" title="Music Note">🎵</button>
+              <button type="button" class="emoji-btn" data-emoji="🔥" title="Flame">🔥</button>
+              <button type="button" class="emoji-btn" data-emoji="💎" title="Diamond">💎</button>
+              <button type="button" class="emoji-btn" data-emoji="☀️" title="Sun">☀️</button>
+            </div>
+          </div>
 
           <div class="preset-chips" aria-label="Sample words and phrases">
             <button type="button" class="chip-btn active" data-sample="print">print</button>
+            <button type="button" class="chip-btn" data-sample="love❤️">love❤️</button>
+            <button type="button" class="chip-btn" data-sample="i ❤️ u">i ❤️ u</button>
             <button type="button" class="chip-btn" data-sample="imagine!">imagine!</button>
-            <button type="button" class="chip-btn" data-sample="hello world">hello world</button>
             <button type="button" class="chip-btn" data-sample="make stuff">make stuff</button>
-            <button type="button" class="chip-btn" data-sample="family">family</button>
-            <button type="button" class="chip-btn" data-sample="oui!">oui!</button>
+            <button type="button" class="chip-btn" data-sample="★star★">★star★</button>
           </div>
 
           <div class="case-bar">
