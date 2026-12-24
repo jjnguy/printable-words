@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Printable Words Studio — 3D-Printable Word &amp; Phrase Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bungee&family=Inter:wght@400;500;600;700&family=Lilita+One&family=Oleo+Script:wght@700&family=Titan+One&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+    }
+  }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">🔤</span>
+        <div>
+          <h1>Printable Words Studio</h1>
+          <p class="subtitle">Connected 3D-Printable Word &amp; Phrase STL Generator</p>
+        </div>
+      </div>
+
+      <div class="view-switcher">
+        <button id="btnViewStudio" class="seg-btn active" title="Interactive 3D perspective studio preview">3D Studio View</button>
+        <button id="btnViewTop" class="seg-btn" title="Overhead build-plate layout inspection">Top-Down Layout</button>
+        <button id="btnViewLayers" class="seg-btn" title="Preview pause-at-height filament color swaps (Base / Texture / Raised Border)">Layer Color-Swap</button>
+      </div>
+
+      <div class="export-actions">
+        <button id="btnExportZip" class="btn btn-secondary" title="Download ZIP with unified STL + separate Base, Texture &amp; Border STLs for multi-color AMS/MMU + print guide">
+          🎨 <span class="btn-text-desktop">Multi-Color</span> ZIP
+        </button>
+        <button id="btnExportStl" class="btn btn-primary" title="Download single connected binary STL ready to slice and print flat">
+          ⬇ <span class="btn-text-desktop">Export Word</span> STL
+        </button>
+        <button id="btnToggleRightDesktop" class="btn btn-secondary desktop-only" title="Collapse or expand the right customize pane">
+          ⚙️ Customize ▸
+        </button>
+        <button id="btnCredits" class="btn btn-secondary" type="button" aria-haspopup="dialog" aria-controls="creditsDialog">ⓘ Credits</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div id="workspaceEl" class="workspace">
+      <!-- Left Sidebar: Word Input, Font Selection & Print Stats -->
+      <aside id="panelLeft" class="panel panel-left">
+        <div class="mobile-sheet-header">
+          <strong>🔤 Word, Font &amp; Dimensions</strong>
+          <button type="button" class="sheet-close-btn" data-close-sheet>✕ Done</button>
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>1. Word or Short Phrase</h2>
+            <span class="badge-pill" id="charCountBadge">5 chars</span>
+          </div>
+
+          <textarea
+            id="wordInput"
+            class="word-input"
+            rows="2"
+            maxlength="48"
+            spellcheck="false"
+            placeholder="Type a word or short phrase..."
+          >print</textarea>
+
+          <div class="preset-chips" aria-label="Sample words and phrases">
+            <button type="button" class="chip-btn active" data-sample="print">print</button>
+            <button type="button" class="chip-btn" data-sample="imagine!">imagine!</button>
+            <button type="button" class="chip-btn" data-sample="hello world">hello world</button>
+            <button type="button" class="chip-btn" data-sample="make stuff">make stuff</button>
+            <button type="button" class="chip-btn" data-sample="family">family</button>
+            <button type="button" class="chip-btn" data-sample="oui!">oui!</button>
+          </div>
+
+          <div class="case-bar">
+            <button type="button" class="case-btn active" data-case="asis">As Typed</button>
+            <button type="button" class="case-btn" data-case="lower">lowercase</button>
+            <button type="button" class="case-btn" data-case="upper">UPPERCASE</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>2. Select 3D-Print Font</h2>
+          </div>
+
+          <div class="font-grid" id="fontGrid">
+            <button type="button" class="font-btn active" data-font="lilita">
+              <span class="font-sample" style="font-family: 'Lilita One', sans-serif;">Abi</span>
+              <span class="font-title">Lilita One</span>
+              <span class="font-tag">Chunky Round</span>
+            </button>
+            <button type="button" class="font-btn" data-font="titan">
+              <span class="font-sample" style="font-family: 'Titan One', sans-serif;">Abi</span>
+              <span class="font-title">Titan One</span>
+              <span class="font-tag">Plush Bubble</span>
+            </button>
+            <button type="button" class="font-btn" data-font="alfaslab">
+              <span class="font-sample" style="font-family: 'Alfa Slab One', serif;">Abi</span>
+              <span class="font-title">Alfa Slab</span>
+              <span class="font-tag">Heavy Slab</span>
+            </button>
+            <button type="button" class="font-btn" data-font="oleo">
+              <span class="font-sample" style="font-family: 'Oleo Script', cursive;">Abi</span>
+              <span class="font-title">Oleo Script</span>
+              <span class="font-tag">Bold Script</span>
+            </button>
+            <button type="button" class="font-btn" data-font="bungee">
+              <span class="font-sample" style="font-family: 'Bungee', sans-serif;">ABI</span>
+              <span class="font-title">Bungee</span>
+              <span class="font-tag">Block Caps</span>
+            </button>
+            <button type="button" class="font-btn" data-font="helvetiker">
+              <span class="font-sample" style="font-family: 'Inter', sans-serif; font-weight: 800;">Abi</span>
+              <span class="font-title">Sans Bold</span>
+              <span class="font-tag">Clean Geometric</span>
+            </button>
+          </div>
+
+          <div class="file-upload-box">
+            <label class="file-label" for="customFontInput">
+              <span>📁 Load Custom <strong id="customFontLabel">.TTF / .OTF</strong>...</span>
+              <input type="file" id="customFontInput" accept=".ttf,.otf,.woff" hidden />
+            </label>
+            <button id="btnResetFont" class="btn-link" type="button" title="Restore built-in font">Reset</button>
+          </div>
+
+          <div class="control-group compact">
+            <label>
+              <span>Letter Cap Height (mm)</span>
+              <span class="val" id="val-letterHeight">38 mm</span>
+            </label>
+            <input type="range" id="inp-letterHeight" min="18" max="85" step="1" value="38" />
+          </div>
+
+          <div class="control-group compact">
+            <label>
+              <span>Extra Stroke Boldness (mm)</span>
+              <span class="val" id="val-strokeExpand">0.0 mm</span>
+            </label>
+            <input type="range" id="inp-strokeExpand" min="-0.4" max="2.0" step="0.1" value="0" />
+            <small class="hint">Thickens thin fonts so every stroke fits a crisp border &amp; interior texture.</small>
+          </div>
+        </section>
+
+        <section class="card stats-card">
+          <div class="card-header">
+            <h2>Print Dimensions &amp; Slicer Info</h2>
+          </div>
+          <div class="stats-grid">
+            <div class="stat">
+              <span class="stat-label">Footprint (W × D)</span>
+              <span class="stat-value" id="statFootprint">— × — mm</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Total Thickness</span>
+              <span class="stat-value" id="statHeight">— mm</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Print Integrity</span>
+              <span class="stat-value stat-ok" id="statConnected">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Triangles</span>
+              <span class="stat-value" id="statTris">—</span>
+            </div>
+          </div>
+          <div class="swap-callout" id="swapCallout">
+            <span>🎨 Pause-at-Height Swaps:</span>
+            <strong id="statSwaps">2.40 mm · 2.95 mm</strong>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Center 3D Viewport -->
+      <main id="viewportWrap" class="viewport-wrap">
+        <div id="canvasContainer" class="canvas-container"></div>
+
+        <!-- Mobile Portrait Quick Input Overlay -->
+        <div class="mobile-quick-bar">
+          <input
+            type="text"
+            id="mobileWordInput"
+            class="mobile-word-pill"
+            maxlength="48"
+            value="print"
+            aria-label="Quick word input"
+            placeholder="Type word..."
+          />
+        </div>
+
+        <!-- Mobile Bottom Drawer Toggle Pills -->
+        <div class="mobile-drawer-bar">
+          <button type="button" id="btnMobileLeft" class="drawer-pill">
+            🔤 Word &amp; Font
+          </button>
+          <button type="button" id="btnMobileRight" class="drawer-pill drawer-pill-accent">
+            ⚙️ Border &amp; Texture
+          </button>
+        </div>
+
+        <!-- Floating Viewport Toolbar -->
+        <div class="viewport-toolbar">
+          <div class="swatch-bar" id="swatchBar" title="Preview filament color palette">
+            <button type="button" class="swatch-dot active" data-palette="terracotta" style="--sw-a:#d97254; --sw-b:#f5ebe1;" title="Terracotta Clay"></button>
+            <button type="button" class="swatch-dot" data-palette="slate" style="--sw-a:#5e7ce2; --sw-b:#dce5ff;" title="Cobalt &amp; Ice"></button>
+            <button type="button" class="swatch-dot" data-palette="sage" style="--sw-a:#599878; --sw-b:#edf5ef;" title="Sage Mint"></button>
+            <button type="button" class="swatch-dot" data-palette="ivory" style="--sw-a:#e7e2d8; --sw-b:#c89d54;" title="Matte Ivory &amp; Gold"></button>
+            <button type="button" class="swatch-dot" data-palette="obsidian" style="--sw-a:#29303d; --sw-b:#f0b429;" title="Obsidian &amp; Gold"></button>
+          </div>
+          <label class="toggle-pill">
+            <input type="checkbox" id="chkBuildPlate" checked />
+            <span>📏 220mm Print Bed</span>
+          </label>
+          <label class="toggle-pill">
+            <input type="checkbox" id="chkWireframe" />
+            <span>🕸️ Wireframe</span>
+          </label>
+          <button id="btnResetCamera" class="mini-btn" type="button">🎥 Reset View</button>
+        </div>
+
+        <div id="statusToast" class="status-toast hidden">Ready</div>
+      </main>
+
+      <!-- Right Sidebar: Arrangement, Raised Border & Subtle Texture -->
+      <aside id="panelRight" class="panel panel-right">
+        <div class="mobile-sheet-header">
+          <strong>⚙️ Arrangement, Border &amp; Texture</strong>
+          <button type="button" class="sheet-close-btn" data-close-sheet>✕ Done</button>
+        </div>
+
+        <!-- 1. Letter & Phrase Arrangement -->
+        <section class="card">
+          <div class="card-header">
+            <h2>🧩 Single-Print Arrangement</h2>
+            <button id="btnResetAll" class="btn-link" type="button" title="Reset customization sliders to defaults">Reset Defaults</button>
+          </div>
+
+          <div class="control-group">
+            <label for="selArrangement">
+              <span>Layout Mode</span>
+            </label>
+            <select id="selArrangement">
+              <option value="auto">Auto (Weld Letters · Stack Phrases)</option>
+              <option value="bounce">Playful Bounce (Jazzy Baseline)</option>
+              <option value="arc">Curved Arc (Arch or Smile)</option>
+              <option value="stacked">Stacked Multi-Row</option>
+              <option value="single_line">Single Line (Tie-Bar Word Spaces)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label>
+              <span>Adjacent Letter Overlap</span>
+              <span class="val" id="val-letterOverlap">1.3 mm</span>
+            </label>
+            <input type="range" id="inp-letterOverlap" min="0.4" max="4.0" step="0.1" value="1.3" />
+          </div>
+
+          <div class="control-group">
+            <label>
+              <span>Dot &amp; Island Push ("i", "j", "!")</span>
+              <span class="val" id="val-dotOverlap">1.2 mm</span>
+            </label>
+            <input type="range" id="inp-dotOverlap" min="0.4" max="3.0" step="0.05" value="1.2" />
+            <small class="hint">Slides floating dots &amp; accents into their stem; the raised border differentiates them.</small>
+          </div>
+
+          <div id="effectControlGroup" class="control-group hidden-control">
+            <label>
+              <span id="lbl-effectAmount">Curve / Bounce Amount</span>
+              <span class="val" id="val-effectAmount">5.0</span>
+            </label>
+            <input type="range" id="inp-effectAmount" min="-12" max="12" step="0.5" value="5" />
+          </div>
+
+          <div id="multiRowControls" class="controls-body hidden-control">
+            <div class="control-row">
+              <div class="control-group">
+                <label>
+                  <span>Row Overlap</span>
+                  <span class="val" id="val-rowOverlap">1.4 mm</span>
+                </label>
+                <input type="range" id="inp-rowOverlap" min="0.5" max="4.0" step="0.1" value="1.4" />
+              </div>
+              <div class="control-group">
+                <label for="selRowAlign"><span>Row Align</span></label>
+                <select id="selRowAlign">
+                  <option value="center">Centered</option>
+                  <option value="left">Left</option>
+                  <option value="right">Right</option>
+                  <option value="stagger">Staggered</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <label for="selBorderOverlap"><span>Overlap Border</span></label>
+              <select id="selBorderOverlap">
+                <option value="left_over_right">Left Over Right</option>
+                <option value="right_over_left">Right Over Left</option>
+                <option value="both">Shared Both</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label for="selHangingLoop"><span>Keychain / Hang</span></label>
+              <select id="selHangingLoop">
+                <option value="none">None (Pure Flat)</option>
+                <option value="left_tab">Left Keyring Loop</option>
+                <option value="top_left">Top-Left Eyelet</option>
+                <option value="top_center">Top-Center Eyelet</option>
+                <option value="dual_top">Dual Sign Eyelets</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Raised Border & Base Floor -->
+        <section class="card">
+          <div class="card-header">
+            <h2>🖼️ Raised Letter Border</h2>
+          </div>
+
+          <div class="control-group">
+            <label>
+              <span>Border Rim Width</span>
+              <span class="val" id="val-borderWidth">1.25 mm</span>
+            </label>
+            <input type="range" id="inp-borderWidth" min="0.6" max="2.8" step="0.05" value="1.25" />
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <label>
+                <span>Base Floor</span>
+                <span class="val" id="val-baseHeight">2.4 mm</span>
+              </label>
+              <input type="range" id="inp-baseHeight" min="1.0" max="5.0" step="0.2" value="2.4" />
+            </div>
+            <div class="control-group">
+              <label>
+                <span>Border Raise</span>
+                <span class="val" id="val-borderRaise">+1.4 mm</span>
+              </label>
+              <input type="range" id="inp-borderRaise" min="0.5" max="3.0" step="0.1" value="1.4" />
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Subtle Interior Texture / Pattern -->
+        <section class="card">
+          <div class="card-header">
+            <h2>✨ Subtle Interior Texture</h2>
+          </div>
+
+          <div class="pattern-grid" id="patternGrid">
+            <button type="button" class="pattern-btn active" data-pattern="stripes">
+              <span class="pat-icon">╱╱</span>
+              <span class="pat-name">Diagonal</span>
+            </button>
+            <button type="button" class="pattern-btn" data-pattern="honeycomb">
+              <span class="pat-icon">⬢</span>
+              <span class="pat-name">Honeycomb</span>
+            </button>
+            <button type="button" class="pattern-btn" data-pattern="chevron">
+              <span class="pat-icon">〰</span>
+              <span class="pat-name">Chevron</span>
+            </button>
+            <button type="button" class="pattern-btn" data-pattern="concentric">
+              <span class="pat-icon">◎</span>
+              <span class="pat-name">Ripples</span>
+            </button>
+            <button type="button" class="pattern-btn" data-pattern="diamonds">
+              <span class="pat-icon">❖</span>
+              <span class="pat-name">Diamonds</span>
+            </button>
+            <button type="button" class="pattern-btn" data-pattern="dots">
+              <span class="pat-icon">⠿</span>
+              <span class="pat-name">Micro-Dots</span>
+            </button>
+            <button type="button" class="pattern-btn" data-pattern="grid">
+              <span class="pat-icon">⌗</span>
+              <span class="pat-name">Crosshatch</span>
+            </button>
+            <button type="button" class="pattern-btn" data-pattern="none">
+              <span class="pat-icon">▢</span>
+              <span class="pat-name">Smooth</span>
+            </button>
+          </div>
+
+          <div id="textureControlsBody" class="controls-body">
+            <div class="control-group">
+              <label>
+                <span>Texture Relief Height</span>
+                <span class="val" id="val-textureRaise">+0.55 mm</span>
+              </label>
+              <input type="range" id="inp-textureRaise" min="0.2" max="1.6" step="0.05" value="0.55" />
+              <small class="hint">Kept lower than the raised border so the letter outline always stands proud.</small>
+            </div>
+
+            <div class="control-row">
+              <div class="control-group">
+                <label>
+                  <span>Pattern Scale</span>
+                  <span class="val" id="val-patternPitch">3.0 mm</span>
+                </label>
+                <input type="range" id="inp-patternPitch" min="1.6" max="6.5" step="0.1" value="3.0" />
+              </div>
+              <div class="control-group" id="patternAngleGroup">
+                <label>
+                  <span>Angle (°)</span>
+                  <span class="val" id="val-patternAngle">35°</span>
+                </label>
+                <input type="range" id="inp-patternAngle" min="-90" max="90" step="5" value="35" />
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <dialog id="creditsDialog" class="credits-dialog" aria-labelledby="creditsTitle">
+    <h2 id="creditsTitle">Credits &amp; sources</h2>
+    <p>Built-in open-source fonts (SIL Open Font License):</p>
+    <ul>
+      <li><a href="https://fonts.google.com/specimen/Lilita+One" target="_blank" rel="noopener noreferrer">Lilita One</a>, <a href="https://fonts.google.com/specimen/Titan+One" target="_blank" rel="noopener noreferrer">Titan One</a>, <a href="https://fonts.google.com/specimen/Alfa+Slab+One" target="_blank" rel="noopener noreferrer">Alfa Slab One</a>, <a href="https://fonts.google.com/specimen/Oleo+Script" target="_blank" rel="noopener noreferrer">Oleo Script</a>, &amp; <a href="https://fonts.google.com/specimen/Bungee" target="_blank" rel="noopener noreferrer">Bungee</a> via Google Fonts</li>
+    </ul>
+    <p>Software libraries:</p>
+    <ul>
+      <li><a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener noreferrer">Three.js</a> (3D WebGL rendering)</li>
+      <li><a href="https://github.com/opentypejs/opentype.js" target="_blank" rel="noopener noreferrer">OpenType.js</a> (TrueType / OpenType glyph parsing)</li>
+      <li><a href="https://sourceforge.net/projects/jsclipper/" target="_blank" rel="noopener noreferrer">Javascript Clipper</a> (2D polygon booleans &amp; constant-width border offsetting)</li>
+      <li><a href="https://github.com/Stuk/jszip" target="_blank" rel="noopener noreferrer">JSZip</a> (Multi-part AMS/MMU ZIP exports)</li>
+    </ul>
+    <form method="dialog"><button class="btn btn-secondary" type="submit">Close</button></form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
