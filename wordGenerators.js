@@ -68,11 +68,21 @@ function signedArea2D(pts) {
   return area * 0.5;
 }
 
+function pointToSegmentDist2D(p, a, b) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq < 1e-10) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq));
+  return Math.hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby));
+}
+
 /**
- * Removes duplicate consecutive vertices and nearly-collinear redundant vertices
- * so Earcut triangulation is fast, numerically stable, and free of micro-slivers.
+ * Removes duplicate consecutive vertices and collinear redundant vertices along straight walls
+ * using anchored cumulative chord-deviation checking so curved loops ('o', 'u', 'e', 's')
+ * NEVER drift by more than `chordTol` (6 microns) or collapse across curves.
  */
-function cleanContour2D(pts, minDist = 0.012, collinearTol = 0.004) {
+function cleanContour2D(pts, minDist = 0.005, chordTol = 0.006) {
   if (!pts || pts.length < 3) return [];
   const dedup = [];
   const minDistSq = minDist * minDist;
@@ -89,33 +99,50 @@ function cleanContour2D(pts, minDist = 0.012, collinearTol = 0.004) {
       }
     }
   }
-  if (dedup.length > 1) {
+  while (dedup.length > 1) {
     const first = dedup[0];
     const last = dedup[dedup.length - 1];
     const dx = first.x - last.x;
     const dy = first.y - last.y;
     if (dx * dx + dy * dy < minDistSq) dedup.pop();
+    else break;
   }
   if (dedup.length < 3) return [];
 
-  const simplified = [];
+  const kept = [dedup[0]];
+  let skipped = [];
   const m = dedup.length;
-  for (let i = 0; i < m; i++) {
-    const prev = dedup[(i - 1 + m) % m];
+  for (let i = 1; i < m; i++) {
+    const anchor = kept[kept.length - 1];
     const curr = dedup[i];
     const next = dedup[(i + 1) % m];
-    const vx1 = curr.x - prev.x;
-    const vy1 = curr.y - prev.y;
+
+    const vx1 = curr.x - anchor.x;
+    const vy1 = curr.y - anchor.y;
     const vx2 = next.x - curr.x;
     const vy2 = next.y - curr.y;
-    const cross = Math.abs(vx1 * vy2 - vy1 * vx2);
-    const baseLen = Math.hypot(next.x - prev.x, next.y - prev.y);
-    if (baseLen > 1e-5 && cross / baseLen < collinearTol && vx1 * vx2 + vy1 * vy2 > 0) {
-      continue;
+
+    let canSkip =
+      (vx1 * vx2 + vy1 * vy2) > 0 &&
+      pointToSegmentDist2D(curr, anchor, next) <= chordTol;
+
+    if (canSkip && skipped.length > 0) {
+      for (let s = 0; s < skipped.length; s++) {
+        if (pointToSegmentDist2D(skipped[s], anchor, next) > chordTol) {
+          canSkip = false;
+          break;
+        }
+      }
     }
-    simplified.push(curr);
+
+    if (canSkip && (kept.length + (m - 1 - i)) >= 3) {
+      skipped.push(curr);
+    } else {
+      kept.push(curr);
+      skipped = [];
+    }
   }
-  return simplified.length >= 3 ? simplified : dedup;
+  return kept.length >= 3 ? kept : dedup;
 }
 
 function clipperExecuteTree(clipType, subjPaths, clipPaths = null, fillType = null) {
@@ -162,13 +189,16 @@ function clipperOffsetPaths(cPaths, deltaMm, joinType = null, miterLimit = 2.25)
   const CL = window.ClipperLib;
   if (!cPaths || cPaths.length === 0) return [];
   if (Math.abs(deltaMm) < 1e-4) return cPaths;
+  // Normalize input winding so outer contours have positive area and holes have negative area
+  const normInput = clipperExecutePaths(CL.ClipType.ctUnion, cPaths, null, CL.PolyFillType.pftNonZero);
+  if (!normInput.length) return [];
   const jt = joinType !== null ? joinType : (deltaMm > 0 ? CL.JoinType.jtRound : CL.JoinType.jtMiter);
-  const co = new CL.ClipperOffset(miterLimit, 0.05 * CLIPPER_SCALE);
-  co.AddPaths(cPaths, jt, CL.EndType.etClosedPolygon);
+  const co = new CL.ClipperOffset(miterLimit, 0.04 * CLIPPER_SCALE);
+  co.AddPaths(normInput, jt, CL.EndType.etClosedPolygon);
   const res = new CL.Paths();
   co.Execute(res, deltaMm * CLIPPER_SCALE);
-  // Normalize with union so self-pinched offset loops stay strictly valid
-  return clipperExecutePaths(CL.ClipType.ctUnion, res);
+  // Use pftPositive so an expanded negative-winding hole NEVER inverts into positive solid!
+  return clipperExecutePaths(CL.ClipType.ctUnion, res, null, CL.PolyFillType.pftPositive);
 }
 
 /**
@@ -1698,30 +1728,45 @@ function generatePatternFieldCPaths(pattern, bbox, pitchMm, angleDeg) {
 
 /**
  * Generates concentric contour-echo rings inside an individual letter's interior pocket.
+ * Offsets directly from the normalized pocket at exact cumulative depths and strictly clips
+ * to the pocket boundary so inner holes ('o', 'e', 'a') never invert outward.
  */
 function buildConcentricRipplesForPocket(pocketCPaths, pitchMm) {
   const CL = window.ClipperLib;
+  if (!pocketCPaths || !pocketCPaths.length) return [];
+
+  const basePocket = clipperExecutePaths(CL.ClipType.ctUnion, pocketCPaths, null, CL.PolyFillType.pftNonZero);
+  if (!basePocket.length) return [];
+
   const step = Math.max(1.5, pitchMm * 0.75);
   const ringWidth = Math.max(0.7, step * 0.46);
   const gapWidth = Math.max(0.55, step - ringWidth);
 
   let rings = [];
-  let curr = clipperOffsetPaths(pocketCPaths, -gapWidth * 0.65, CL.JoinType.jtRound);
-  let guard = 0;
+  let depth = gapWidth * 0.55;
 
-  while (curr.length > 0 && guard < 18) {
-    const inner = clipperOffsetPaths(curr, -ringWidth, CL.JoinType.jtRound);
+  for (let guard = 0; guard < 20; guard++) {
+    const outer = clipperOffsetPaths(basePocket, -depth, CL.JoinType.jtRound);
+    if (!outer.length) break;
+
+    const inner = clipperOffsetPaths(basePocket, -(depth + ringWidth), CL.JoinType.jtRound);
     const band = inner.length > 0
-      ? clipperExecutePaths(CL.ClipType.ctDifference, curr, inner)
-      : curr;
+      ? clipperExecutePaths(CL.ClipType.ctDifference, outer, inner, CL.PolyFillType.pftNonZero)
+      : outer;
+
     if (band.length > 0) {
-      rings = rings.length ? clipperExecutePaths(CL.ClipType.ctUnion, rings, band) : band;
+      rings = rings.length
+        ? clipperExecutePaths(CL.ClipType.ctUnion, rings, band, CL.PolyFillType.pftNonZero)
+        : band;
     }
+
     if (!inner.length) break;
-    curr = clipperOffsetPaths(inner, -gapWidth, CL.JoinType.jtRound);
-    guard++;
+    depth += ringWidth + gapWidth;
   }
-  return rings;
+
+  if (!rings.length) return [];
+  const clipped = clipperExecutePaths(CL.ClipType.ctIntersection, basePocket, rings, CL.PolyFillType.pftNonZero);
+  return filterTinyPatternShards(clipped, 0.18);
 }
 
 /**
