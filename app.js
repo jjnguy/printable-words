@@ -6,7 +6,11 @@ import {
   buildWordPrintModel,
   exportGeometriesToBinarySTL,
   splitGraphemes
-} from './wordGenerators.js?v=5';
+} from './wordGenerators.js?v=6';
+
+const STORAGE_KEY_ACTIVE = 'printable_words_active_v1';
+const STORAGE_KEY_HISTORY = 'printable_words_history_v1';
+const MAX_HISTORY_STEPS = 100;
 
 const BUILTIN_FONTS = {
   // Round & Playful
@@ -214,6 +218,465 @@ const threeFontLoader = new FontLoader();
 let scene, camera, renderer, orbit;
 let wordGroup, plateGroup;
 let rebuildTimer = null;
+
+// 100-step persisted Undo/Redo history state
+const historyState = {
+  entries: [],
+  index: -1,
+  debounceTimer: null,
+  pendingDirty: false,
+  suppressRecord: false
+};
+
+/* ============================================================================
+ * Persistence (localStorage), Shareable URL Codec, & 100-Step Undo/Redo
+ * ============================================================================ */
+
+const VALID_ENUMS = {
+  arrangement: ['auto', 'bounce', 'arc', 'stacked', 'single_line'],
+  rowAlign: ['center', 'left', 'right', 'stagger'],
+  borderOverlapMode: ['left_over_right', 'right_over_left', 'both'],
+  hangingLoop: ['none', 'left_tab', 'top_left', 'top_center', 'dual_top'],
+  pattern: ['stripes', 'honeycomb', 'chevron', 'concentric', 'diamonds', 'dots', 'grid', 'none'],
+  textCase: ['asis', 'lower', 'upper'],
+  viewMode: ['studio', 'top', 'layers']
+};
+
+function clampNum(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function sanitizeConfigObject(rawCfg) {
+  const def = createDefaultConfig();
+  const c = rawCfg && typeof rawCfg === 'object' ? rawCfg : {};
+  const pickEnum = (key) => (VALID_ENUMS[key].includes(c[key]) ? c[key] : def[key]);
+
+  const out = {
+    letterHeightMm: clampNum(c.letterHeightMm, 18, 85, def.letterHeightMm),
+    strokeExpandMm: clampNum(c.strokeExpandMm, -0.4, 2.0, def.strokeExpandMm),
+    arrangement: pickEnum('arrangement'),
+    letterOverlapMm: clampNum(c.letterOverlapMm, 0.4, 4.0, def.letterOverlapMm),
+    dotOverlapMm: clampNum(c.dotOverlapMm, 0.4, 3.0, def.dotOverlapMm),
+    effectAmount: clampNum(c.effectAmount, -12, 12, def.effectAmount),
+    rowOverlapMm: clampNum(c.rowOverlapMm, 0.5, 4.0, def.rowOverlapMm),
+    rowAlign: pickEnum('rowAlign'),
+    borderOverlapMode: pickEnum('borderOverlapMode'),
+    hangingLoop: pickEnum('hangingLoop'),
+    borderWidthMm: clampNum(c.borderWidthMm, 0.6, 2.8, def.borderWidthMm),
+    baseHeightMm: clampNum(c.baseHeightMm, 1.0, 5.0, def.baseHeightMm),
+    borderRaiseMm: clampNum(c.borderRaiseMm, 0.5, 3.0, def.borderRaiseMm),
+    pattern: pickEnum('pattern'),
+    textureRaiseMm: clampNum(c.textureRaiseMm, 0.15, 2.8, def.textureRaiseMm),
+    patternPitchMm: clampNum(c.patternPitchMm, 1.6, 6.5, def.patternPitchMm),
+    patternAngleDeg: clampNum(c.patternAngleDeg, -90, 90, def.patternAngleDeg),
+    textCase: pickEnum('textCase')
+  };
+
+  if (out.textureRaiseMm > out.borderRaiseMm - 0.2) {
+    out.textureRaiseMm = Math.max(0.15, Number((out.borderRaiseMm - 0.25).toFixed(2)));
+  }
+  return out;
+}
+
+function sanitizeDesignSnapshot(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const text = typeof raw.text === 'string' ? raw.text.slice(0, 64) : 'print';
+  const activeFontKey =
+    typeof raw.activeFontKey === 'string' && Object.prototype.hasOwnProperty.call(BUILTIN_FONTS, raw.activeFontKey)
+      ? raw.activeFontKey
+      : 'lilita';
+  const palette =
+    typeof raw.palette === 'string' && Object.prototype.hasOwnProperty.call(PALETTES, raw.palette)
+      ? raw.palette
+      : 'terracotta';
+
+  return {
+    text,
+    activeFontKey,
+    palette,
+    cfg: sanitizeConfigObject(raw.cfg)
+  };
+}
+
+function extractDesignSnapshot() {
+  return {
+    text: state.text,
+    activeFontKey: state.activeFontKey,
+    palette: state.palette,
+    cfg: { ...state.cfg }
+  };
+}
+
+function applyDesignSnapshotToState(snap) {
+  const clean = sanitizeDesignSnapshot(snap);
+  if (!clean) return false;
+  state.text = clean.text;
+  state.activeFontKey = clean.activeFontKey;
+  state.palette = clean.palette;
+  state.cfg = { ...clean.cfg };
+  // Reverting/loading a saved built-in font configuration clears transient custom file overrides
+  state.customFontSource = null;
+  state.customFontName = null;
+  return true;
+}
+
+function snapshotsAreEqual(a, b) {
+  if (!a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function safeStorageGet(key) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    console.warn('localStorage read unavailable:', err);
+    return null;
+  }
+}
+
+function safeStorageSet(key, val) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(val));
+  } catch (err) {
+    console.warn('localStorage write unavailable:', err);
+  }
+}
+
+function persistActiveState() {
+  safeStorageSet(STORAGE_KEY_ACTIVE, {
+    ...extractDesignSnapshot(),
+    fontCategory: state.fontCategory,
+    viewMode: state.viewMode,
+    showBuildPlate: state.showBuildPlate,
+    wireframe: state.wireframe,
+    rightCollapsedDesktop: state.rightCollapsedDesktop
+  });
+}
+
+function persistHistoryState() {
+  safeStorageSet(STORAGE_KEY_HISTORY, {
+    entries: historyState.entries,
+    index: historyState.index
+  });
+}
+
+function syncHistoryButtonsUI() {
+  const btnUndo = document.getElementById('btnUndo');
+  const btnRedo = document.getElementById('btnRedo');
+  if (!btnUndo || !btnRedo) return;
+
+  const canUndo = historyState.pendingDirty
+    ? historyState.index >= 0
+    : historyState.index > 0;
+  const canRedo = !historyState.pendingDirty && historyState.index < historyState.entries.length - 1;
+
+  btnUndo.disabled = !canUndo;
+  btnRedo.disabled = !canRedo;
+
+  const undoSteps = historyState.pendingDirty ? historyState.index + 1 : Math.max(0, historyState.index);
+  const redoSteps = canRedo ? (historyState.entries.length - 1 - historyState.index) : 0;
+
+  btnUndo.title = canUndo
+    ? `Undo (Ctrl+Z) — ${undoSteps} step${undoSteps === 1 ? '' : 's'} available`
+    : 'Undo (Ctrl+Z) — at oldest saved step';
+  btnRedo.title = canRedo
+    ? `Redo (Ctrl+Y) — ${redoSteps} step${redoSteps === 1 ? '' : 's'} available`
+    : 'Redo (Ctrl+Y) — at latest step';
+}
+
+function pushHistorySnapshotNow() {
+  clearTimeout(historyState.debounceTimer);
+  historyState.debounceTimer = null;
+  historyState.pendingDirty = false;
+  if (historyState.suppressRecord) return;
+
+  const snap = extractDesignSnapshot();
+  const currentHead = historyState.entries[historyState.index];
+  if (currentHead && snapshotsAreEqual(currentHead, snap)) {
+    persistActiveState();
+    syncHistoryButtonsUI();
+    return;
+  }
+
+  // Drop redo branch if user makes a new edit after undoing
+  const nextEntries = historyState.entries.slice(0, historyState.index + 1);
+  nextEntries.push(snap);
+  if (nextEntries.length > MAX_HISTORY_STEPS) {
+    nextEntries.splice(0, nextEntries.length - MAX_HISTORY_STEPS);
+  }
+
+  historyState.entries = nextEntries;
+  historyState.index = nextEntries.length - 1;
+  persistHistoryState();
+  persistActiveState();
+  syncHistoryButtonsUI();
+}
+
+/**
+ * Call right BEFORE applying a discrete change (e.g. clicking a font, preset, or pattern)
+ * so any un-flushed typing or slider drag is saved as its own undo step first!
+ */
+function flushPendingHistoryBeforeDiscreteChange() {
+  if (historyState.pendingDirty) {
+    pushHistorySnapshotNow();
+  }
+}
+
+function scheduleHistoryCommit(delayMs = 420) {
+  if (historyState.suppressRecord) return;
+  historyState.pendingDirty = true;
+  persistActiveState();
+  syncHistoryButtonsUI();
+  clearTimeout(historyState.debounceTimer);
+  historyState.debounceTimer = setTimeout(() => {
+    pushHistorySnapshotNow();
+  }, delayMs);
+}
+
+async function stepHistory(delta) {
+  // If user hits Undo immediately after typing/dragging before debounce fired, commit current edit first
+  if (historyState.pendingDirty) {
+    pushHistorySnapshotNow();
+  }
+  const targetIdx = historyState.index + delta;
+  if (targetIdx < 0 || targetIdx >= historyState.entries.length) return;
+
+  historyState.index = targetIdx;
+  const targetSnap = historyState.entries[targetIdx];
+
+  historyState.suppressRecord = true;
+  try {
+    applyDesignSnapshotToState(targetSnap);
+    persistHistoryState();
+    persistActiveState();
+    syncUIFromState();
+    syncHistoryButtonsUI();
+    await rebuildWordNow(false);
+    showToast(
+      `${delta < 0 ? '↶ Undo' : '↷ Redo'} (${targetIdx + 1} / ${historyState.entries.length})`,
+      1400
+    );
+  } finally {
+    historyState.suppressRecord = false;
+  }
+}
+
+// Compact UTF-8 Base64URL Share Link Codec (?c=...)
+const SHARE_KEY_MAP = [
+  ['letterHeightMm', 'lh'],
+  ['strokeExpandMm', 'se'],
+  ['arrangement', 'ar'],
+  ['letterOverlapMm', 'lo'],
+  ['dotOverlapMm', 'do'],
+  ['effectAmount', 'ea'],
+  ['rowOverlapMm', 'ro'],
+  ['rowAlign', 'ra'],
+  ['borderOverlapMode', 'bo'],
+  ['hangingLoop', 'hl'],
+  ['borderWidthMm', 'bw'],
+  ['baseHeightMm', 'bh'],
+  ['borderRaiseMm', 'br'],
+  ['pattern', 'pt'],
+  ['textureRaiseMm', 'tr'],
+  ['patternPitchMm', 'pp'],
+  ['patternAngleDeg', 'pa'],
+  ['textCase', 'tc']
+];
+
+function encodeSnapshotToShareParam(snap) {
+  const def = createDefaultConfig();
+  const compactCfg = {};
+  for (const [fullKey, shortKey] of SHARE_KEY_MAP) {
+    if (snap.cfg[fullKey] !== def[fullKey]) {
+      compactCfg[shortKey] = snap.cfg[fullKey];
+    }
+  }
+  const payload = { v: 1, t: snap.text };
+  if (snap.activeFontKey !== 'lilita') payload.f = snap.activeFontKey;
+  if (snap.palette !== 'terracotta') payload.p = snap.palette;
+  if (Object.keys(compactCfg).length > 0) payload.c = compactCfg;
+
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeShareParamToSnapshot(paramStr) {
+  if (!paramStr || typeof paramStr !== 'string') return null;
+  try {
+    const b64 = paramStr.trim().replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    if (!obj || typeof obj !== 'object') return null;
+
+    const expandedCfg = {};
+    if (obj.c && typeof obj.c === 'object') {
+      for (const [fullKey, shortKey] of SHARE_KEY_MAP) {
+        if (Object.prototype.hasOwnProperty.call(obj.c, shortKey)) {
+          expandedCfg[fullKey] = obj.c[shortKey];
+        } else if (Object.prototype.hasOwnProperty.call(obj.c, fullKey)) {
+          expandedCfg[fullKey] = obj.c[fullKey];
+        }
+      }
+    }
+
+    return sanitizeDesignSnapshot({
+      text: obj.t,
+      activeFontKey: obj.f,
+      palette: obj.p,
+      cfg: expandedCfg
+    });
+  } catch (err) {
+    console.warn('Invalid share parameter:', err);
+    return null;
+  }
+}
+
+export function buildShareableUrl() {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('c', encodeSnapshotToShareParam(extractDesignSnapshot()));
+  return url.toString();
+}
+
+async function copyShareLinkToClipboard() {
+  flushPendingHistoryBeforeDiscreteChange();
+  const shareUrl = buildShareableUrl();
+  let copied = false;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
+  }
+
+  if (!copied) {
+    const ta = document.createElement('textarea');
+    ta.value = shareUrl;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      copied = document.execCommand('copy');
+    } catch (_) {
+      copied = false;
+    }
+    ta.remove();
+  }
+
+  const btnShare = document.getElementById('btnShare');
+  const lbl = document.getElementById('shareBtnLabel');
+  if (copied) {
+    btnShare.classList.add('btn-share-copied');
+    if (lbl) lbl.textContent = 'Copied!';
+    clearTimeout(copyShareLinkToClipboard._timer);
+    copyShareLinkToClipboard._timer = setTimeout(() => {
+      btnShare.classList.remove('btn-share-copied');
+      if (lbl) lbl.textContent = 'Share';
+    }, 1800);
+
+    if (state.customFontSource) {
+      showToast(
+        `🔗 Link copied! (Custom local font files aren't embedded; link uses ${BUILTIN_FONTS[state.activeFontKey].label}.)`,
+        4000
+      );
+    } else {
+      showToast('🔗 Shareable configuration link copied to clipboard!');
+    }
+  } else {
+    window.prompt('Copy your shareable configuration link:', shareUrl);
+  }
+}
+
+/**
+ * Restores persisted history + active settings from localStorage, and gives precedence
+ * to an incoming `?c=...` shared URL configuration if present.
+ */
+function hydrateStateFromUrlAndStorage() {
+  // 1. Hydrate persisted 100-step undo/redo history stack
+  const savedHist = safeStorageGet(STORAGE_KEY_HISTORY);
+  if (savedHist && Array.isArray(savedHist.entries)) {
+    const validEntries = savedHist.entries
+      .map(sanitizeDesignSnapshot)
+      .filter(Boolean)
+      .slice(-MAX_HISTORY_STEPS);
+    if (validEntries.length > 0) {
+      historyState.entries = validEntries;
+      historyState.index = Math.min(
+        validEntries.length - 1,
+        Math.max(0, Number.isInteger(savedHist.index) ? savedHist.index : validEntries.length - 1)
+      );
+    }
+  }
+
+  // 2. Hydrate non-design UI preferences & saved design from localStorage
+  const savedActive = safeStorageGet(STORAGE_KEY_ACTIVE);
+  if (savedActive && typeof savedActive === 'object') {
+    if (typeof savedActive.fontCategory === 'string') state.fontCategory = savedActive.fontCategory;
+    if (VALID_ENUMS.viewMode.includes(savedActive.viewMode)) state.viewMode = savedActive.viewMode;
+    if (typeof savedActive.showBuildPlate === 'boolean') state.showBuildPlate = savedActive.showBuildPlate;
+    if (typeof savedActive.wireframe === 'boolean') state.wireframe = savedActive.wireframe;
+    if (typeof savedActive.rightCollapsedDesktop === 'boolean') {
+      state.rightCollapsedDesktop = savedActive.rightCollapsedDesktop;
+    }
+    applyDesignSnapshotToState(savedActive);
+  }
+
+  // 3. Check incoming `?c=...` URL query parameter (takes precedence over localStorage!)
+  const params = new URLSearchParams(window.location.search);
+  const rawShareParam = params.get('c');
+  let loadedFromShareUrl = false;
+  let invalidShareUrl = false;
+
+  if (rawShareParam !== null) {
+    const sharedSnap = decodeShareParamToSnapshot(rawShareParam);
+    if (sharedSnap) {
+      applyDesignSnapshotToState(sharedSnap);
+      loadedFromShareUrl = true;
+    } else {
+      invalidShareUrl = true;
+    }
+
+    // Remove `?c=` from address bar after importing so subsequent edits + page refreshes
+    // persist cleanly instead of reverting back to the initial shared URL!
+    params.delete('c');
+    const qs = params.toString();
+    const cleanUrl = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
+    window.history.replaceState(null, '', cleanUrl);
+  }
+
+  // Ensure current active design is recorded at the head of history
+  if (historyState.entries.length === 0) {
+    historyState.entries = [extractDesignSnapshot()];
+    historyState.index = 0;
+    persistHistoryState();
+    persistActiveState();
+  } else if (loadedFromShareUrl) {
+    pushHistorySnapshotNow();
+  } else {
+    persistActiveState();
+  }
+
+  syncHistoryButtonsUI();
+  return { loadedFromShareUrl, invalidShareUrl };
+}
 
 const materials = {
   base: new THREE.MeshPhysicalMaterial({
@@ -574,9 +1037,10 @@ function syncUIFromState() {
   document.getElementById('charCountBadge').textContent = `${cleanLen} char${cleanLen === 1 ? '' : 's'}`;
 
   const wordInp = document.getElementById('wordInput');
-  if (document.activeElement !== wordInp) wordInp.value = state.text;
+  if (wordInp && wordInp.value !== state.text) wordInp.value = state.text;
   const mobInp = document.getElementById('mobileWordInput');
-  if (document.activeElement !== mobInp) mobInp.value = state.text.replace(/\n+/g, ' ');
+  const mobText = state.text.replace(/\n+/g, ' ');
+  if (mobInp && mobInp.value !== mobText) mobInp.value = mobText;
 
   document.querySelectorAll('.chip-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.sample === state.text);
@@ -783,24 +1247,58 @@ function bindEvents() {
     if (e.target === creditsDialog) creditsDialog.close();
   });
 
+  // Undo / Redo & Share Buttons + Global Keyboard Shortcuts
+  document.getElementById('btnUndo').addEventListener('click', () => stepHistory(-1));
+  document.getElementById('btnRedo').addEventListener('click', () => stepHistory(1));
+  document.getElementById('btnShare').addEventListener('click', copyShareLinkToClipboard);
+
+  window.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      stepHistory(-1);
+    } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      stepHistory(1);
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (historyState.pendingDirty) {
+      pushHistorySnapshotNow();
+    } else {
+      persistActiveState();
+    }
+  });
+
   // Word Input (Desktop Textarea + Mobile Floating Pill)
   const onTextEdit = (val, reframe = false) => {
     state.text = val;
     syncUIFromState();
     scheduleRebuild(55, reframe);
+    scheduleHistoryCommit(450);
   };
 
   document.getElementById('wordInput').addEventListener('input', (e) => {
     onTextEdit(e.target.value, false);
   });
+  document.getElementById('wordInput').addEventListener('blur', () => {
+    flushPendingHistoryBeforeDiscreteChange();
+  });
 
   document.getElementById('mobileWordInput').addEventListener('input', (e) => {
     onTextEdit(e.target.value, false);
+  });
+  document.getElementById('mobileWordInput').addEventListener('blur', () => {
+    flushPendingHistoryBeforeDiscreteChange();
   });
 
   // Quick Emoji Insert Bar (inserts at cursor or appends cleanly)
   document.querySelectorAll('.emoji-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      flushPendingHistoryBeforeDiscreteChange();
       const emoji = btn.dataset.emoji;
       const inp = document.getElementById('wordInput');
       const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : state.text.length;
@@ -812,6 +1310,7 @@ function bindEvents() {
       inp.focus();
       inp.setSelectionRange(newCaret, newCaret);
       syncUIFromState();
+      pushHistorySnapshotNow();
       rebuildWordNow(false);
     });
   });
@@ -819,8 +1318,10 @@ function bindEvents() {
   // Sample Preset Chips (preserve current camera orientation!)
   document.querySelectorAll('.chip-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      flushPendingHistoryBeforeDiscreteChange();
       state.text = btn.dataset.sample;
       syncUIFromState();
+      pushHistorySnapshotNow();
       rebuildWordNow(false);
     });
   });
@@ -828,8 +1329,10 @@ function bindEvents() {
   // Text Case Switcher
   document.querySelectorAll('.case-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      flushPendingHistoryBeforeDiscreteChange();
       state.cfg.textCase = btn.dataset.case;
       syncUIFromState();
+      pushHistorySnapshotNow();
       rebuildWordNow(false);
     });
   });
@@ -838,6 +1341,7 @@ function bindEvents() {
   document.querySelectorAll('.font-cat-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.fontCategory = btn.dataset.cat;
+      persistActiveState();
       syncUIFromState();
     });
   });
@@ -845,10 +1349,12 @@ function bindEvents() {
   // Built-in Font Buttons (preserve current camera orientation!)
   document.querySelectorAll('.font-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      flushPendingHistoryBeforeDiscreteChange();
       state.activeFontKey = btn.dataset.font;
       state.customFontSource = null;
       state.customFontName = null;
       syncUIFromState();
+      pushHistorySnapshotNow();
       await rebuildWordNow(false);
     });
   });
@@ -884,6 +1390,7 @@ function bindEvents() {
   const setViewMode = (mode) => {
     const prevMode = state.viewMode;
     state.viewMode = mode;
+    persistActiveState();
     applyMaterialPalette();
     syncUIFromState();
     if (mode === 'top' || prevMode === 'top') {
@@ -900,20 +1407,24 @@ function bindEvents() {
   // Viewport Toolbar: Palette Swatches, Build Plate, Wireframe, Camera Reset
   document.querySelectorAll('.swatch-dot').forEach((btn) => {
     btn.addEventListener('click', () => {
+      flushPendingHistoryBeforeDiscreteChange();
       state.palette = btn.dataset.palette;
       applyMaterialPalette();
       syncUIFromState();
+      pushHistorySnapshotNow();
     });
   });
 
   document.getElementById('chkBuildPlate').addEventListener('change', (e) => {
     state.showBuildPlate = e.target.checked;
     plateGroup.visible = state.showBuildPlate;
+    persistActiveState();
   });
 
   document.getElementById('chkWireframe').addEventListener('change', (e) => {
     state.wireframe = e.target.checked;
     applyMaterialPalette();
+    persistActiveState();
   });
 
   document.getElementById('btnResetCamera').addEventListener('click', () => frameCameraForView());
@@ -921,6 +1432,7 @@ function bindEvents() {
   // Desktop Collapsible Right Pane & Mobile Bottom-Sheet Drawers
   document.getElementById('btnToggleRightDesktop').addEventListener('click', () => {
     state.rightCollapsedDesktop = !state.rightCollapsedDesktop;
+    persistActiveState();
     syncUIFromState();
     onWindowResize();
   });
@@ -952,15 +1464,18 @@ function bindEvents() {
   // Pattern Grid
   document.querySelectorAll('.pattern-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      flushPendingHistoryBeforeDiscreteChange();
       state.cfg.pattern = btn.dataset.pattern;
       syncUIFromState();
+      pushHistorySnapshotNow();
       rebuildWordNow(false);
     });
   });
 
-  // Sliders & Dropdowns
+  // Sliders & Dropdowns (coalesce rapid slider drag frames into one undo step on release/pause!)
   const bindSlider = (id, prop, reframe = false) => {
-    document.getElementById(id).addEventListener('input', (e) => {
+    const el = document.getElementById(id);
+    el.addEventListener('input', (e) => {
       state.cfg[prop] = Number(e.target.value);
       if (prop === 'borderRaiseMm' && state.cfg.textureRaiseMm > state.cfg.borderRaiseMm - 0.2) {
         state.cfg.textureRaiseMm = Math.max(0.15, Number((state.cfg.borderRaiseMm - 0.25).toFixed(2)));
@@ -970,6 +1485,10 @@ function bindEvents() {
       }
       syncUIFromState();
       scheduleRebuild(30, reframe);
+      scheduleHistoryCommit(340);
+    });
+    el.addEventListener('change', () => {
+      pushHistorySnapshotNow();
     });
   };
 
@@ -988,8 +1507,10 @@ function bindEvents() {
 
   const bindSelect = (id, prop, reframe = false) => {
     document.getElementById(id).addEventListener('change', (e) => {
+      flushPendingHistoryBeforeDiscreteChange();
       state.cfg[prop] = e.target.value;
       syncUIFromState();
+      pushHistorySnapshotNow();
       rebuildWordNow(reframe);
     });
   };
@@ -1001,10 +1522,12 @@ function bindEvents() {
 
   // Reset Customization Defaults (preserve current camera orientation!)
   document.getElementById('btnResetAll').addEventListener('click', () => {
+    flushPendingHistoryBeforeDiscreteChange();
     const keepCase = state.cfg.textCase;
     state.cfg = createDefaultConfig();
     state.cfg.textCase = keepCase;
     syncUIFromState();
+    pushHistorySnapshotNow();
     rebuildWordNow(false);
     showToast('Reset arrangement, border & texture settings to defaults');
   });
@@ -1021,11 +1544,21 @@ function bindEvents() {
 (async function init() {
   try {
     initScene();
+    const { loadedFromShareUrl, invalidShareUrl } = hydrateStateFromUrlAndStorage();
+    plateGroup.visible = state.showBuildPlate;
+    applyMaterialPalette();
     bindEvents();
     syncUIFromState();
+    onWindowResize();
     showToast('Loading 3D-print font & generating word...', 3000);
     await rebuildWordNow(true);
-    showToast('Ready! Type any word or phrase to generate a single flat 3D print.');
+    if (loadedFromShareUrl) {
+      showToast('🔗 Loaded shared design configuration!');
+    } else if (invalidShareUrl) {
+      showToast('Could not read share link — loaded saved configuration.', 3500);
+    } else {
+      showToast('Ready! Type any word or phrase to generate a single flat 3D print.');
+    }
   } catch (err) {
     console.error(err);
     showToast(`Initialization error: ${err.message}`, 6000);

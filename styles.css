@@ -106,7 +106,40 @@ body {
 .export-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+}
+
+.history-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.history-group .btn-icon {
+  padding: 7px 10px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.history-group .btn-icon:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.history-group .btn-icon:last-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  margin-left: -1px;
+}
+
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.btn-share-copied {
+  border-color: var(--ok) !important;
+  color: var(--ok) !important;
 }
 
 .btn {

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Audiowide&family=Bangers&family=Boogaloo&family=Bungee&family=Calistoga&family=Concert+One&family=Inter:wght@400;500;600;700;800&family=Lilita+One&family=Lobster&family=Luckiest+Guy&family=Oleo+Script:wght@700&family=Pacifico&family=Passion+One:wght@900&family=Paytone+One&family=Permanent+Marker&family=Righteous&family=Rubik+Mono+One&family=Shrikhand&family=Titan+One&family=Ultra&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
   <script type="importmap">
   {
     "imports": {
@@ -40,16 +40,23 @@
       </div>
 
       <div class="export-actions">
-        <button id="btnExportZip" class="btn btn-secondary" title="Download ZIP with unified STL + separate Base, Texture &amp; Border STLs for multi-color AMS/MMU + print guide">
+        <div class="history-group" role="group" aria-label="Configuration history">
+          <button id="btnUndo" class="btn btn-icon" type="button" disabled title="Undo (Ctrl+Z)">↶</button>
+          <button id="btnRedo" class="btn btn-icon" type="button" disabled title="Redo (Ctrl+Y / Ctrl+Shift+Z)">↷</button>
+        </div>
+        <button id="btnShare" class="btn btn-secondary" type="button" title="Copy shareable URL with current text and configuration">
+          🔗 <span class="btn-text-desktop" id="shareBtnLabel">Share</span>
+        </button>
+        <button id="btnExportZip" class="btn btn-secondary" type="button" title="Download ZIP with unified STL + separate Base, Texture &amp; Border STLs for multi-color AMS/MMU + print guide">
           🎨 <span class="btn-text-desktop">Multi-Color</span> ZIP
         </button>
-        <button id="btnExportStl" class="btn btn-primary" title="Download single connected binary STL ready to slice and print flat">
+        <button id="btnExportStl" class="btn btn-primary" type="button" title="Download single connected binary STL ready to slice and print flat">
           ⬇ <span class="btn-text-desktop">Export Word</span> STL
         </button>
-        <button id="btnToggleRightDesktop" class="btn btn-secondary desktop-only" title="Collapse or expand the right customize pane">
+        <button id="btnToggleRightDesktop" class="btn btn-secondary desktop-only" type="button" title="Collapse or expand the right customize pane">
           ⚙️ Customize ▸
         </button>
-        <button id="btnCredits" class="btn btn-secondary" type="button" aria-haspopup="dialog" aria-controls="creditsDialog">ⓘ Credits</button>
+        <button id="btnCredits" class="btn btn-secondary" type="button" aria-haspopup="dialog" aria-controls="creditsDialog">ⓘ<span class="btn-text-desktop"> Credits</span></button>
       </div>
     </header>
 
@@ -72,7 +79,7 @@
             id="wordInput"
             class="word-input"
             rows="2"
-            maxlength="48"
+            maxlength="64"
             spellcheck="false"
             placeholder="Type a word, phrase, or ❤️ emoji..."
           >print</textarea>
@@ -312,7 +319,7 @@
             type="text"
             id="mobileWordInput"
             class="mobile-word-pill"
-            maxlength="48"
+            maxlength="64"
             value="print"
             aria-label="Quick word input"
             placeholder="Type word..."
@@ -568,6 +575,6 @@
     <form method="dialog"><button class="btn btn-secondary" type="submit">Close</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
