@@ -6,7 +6,7 @@
   <title>Printable Words Studio — 3D-Printable Word &amp; Phrase Generator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bungee&family=Inter:wght@400;500;600;700&family=Lilita+One&family=Oleo+Script:wght@700&family=Titan+One&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Audiowide&family=Bangers&family=Boogaloo&family=Bungee&family=Calistoga&family=Concert+One&family=Inter:wght@400;500;600;700;800&family=Lilita+One&family=Lobster&family=Luckiest+Guy&family=Oleo+Script:wght@700&family=Pacifico&family=Passion+One:wght@900&family=Paytone+One&family=Permanent+Marker&family=Righteous&family=Rubik+Mono+One&family=Shrikhand&family=Titan+One&family=Ultra&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script type="importmap">
   {
@@ -117,38 +117,132 @@
         <section class="card">
           <div class="card-header">
             <h2>2. Select 3D-Print Font</h2>
+            <span class="badge-pill" id="fontCountBadge">21 fonts</span>
+          </div>
+
+          <div class="font-cat-bar" id="fontCatBar" aria-label="Filter fonts by style">
+            <button type="button" class="font-cat-btn active" data-cat="all">All</button>
+            <button type="button" class="font-cat-btn" data-cat="round">Round</button>
+            <button type="button" class="font-cat-btn" data-cat="sans">Sans</button>
+            <button type="button" class="font-cat-btn" data-cat="serif">Serif</button>
+            <button type="button" class="font-cat-btn" data-cat="script">Script</button>
+            <button type="button" class="font-cat-btn" data-cat="display">Display</button>
           </div>
 
           <div class="font-grid" id="fontGrid">
-            <button type="button" class="font-btn active" data-font="lilita">
+            <!-- Round & Playful (5) -->
+            <button type="button" class="font-btn active" data-font="lilita" data-cat="round">
               <span class="font-sample" style="font-family: 'Lilita One', sans-serif;">Abi</span>
               <span class="font-title">Lilita One</span>
               <span class="font-tag">Chunky Round</span>
             </button>
-            <button type="button" class="font-btn" data-font="titan">
+            <button type="button" class="font-btn" data-font="titan" data-cat="round">
               <span class="font-sample" style="font-family: 'Titan One', sans-serif;">Abi</span>
               <span class="font-title">Titan One</span>
               <span class="font-tag">Plush Bubble</span>
             </button>
-            <button type="button" class="font-btn" data-font="alfaslab">
+            <button type="button" class="font-btn" data-font="concert" data-cat="round">
+              <span class="font-sample" style="font-family: 'Concert One', sans-serif;">Abi</span>
+              <span class="font-title">Concert One</span>
+              <span class="font-tag">Soft Rounded</span>
+            </button>
+            <button type="button" class="font-btn" data-font="boogaloo" data-cat="round">
+              <span class="font-sample" style="font-family: 'Boogaloo', sans-serif;">Abi</span>
+              <span class="font-title">Boogaloo</span>
+              <span class="font-tag">Groovy Cartoon</span>
+            </button>
+            <button type="button" class="font-btn" data-font="luckiest" data-cat="round">
+              <span class="font-sample" style="font-family: 'Luckiest Guy', sans-serif;">ABI</span>
+              <span class="font-title">Luckiest Guy</span>
+              <span class="font-tag">Bouncy Caps</span>
+            </button>
+
+            <!-- Bold Sans & Geometric (4) -->
+            <button type="button" class="font-btn" data-font="paytone" data-cat="sans">
+              <span class="font-sample" style="font-family: 'Paytone One', sans-serif;">Abi</span>
+              <span class="font-title">Paytone One</span>
+              <span class="font-tag">Heavy Sans</span>
+            </button>
+            <button type="button" class="font-btn" data-font="passion" data-cat="sans">
+              <span class="font-sample" style="font-family: 'Passion One', sans-serif; font-weight: 900;">Abi</span>
+              <span class="font-title">Passion One</span>
+              <span class="font-tag">Tall Impact</span>
+            </button>
+            <button type="button" class="font-btn" data-font="righteous" data-cat="sans">
+              <span class="font-sample" style="font-family: 'Righteous', sans-serif;">Abi</span>
+              <span class="font-title">Righteous</span>
+              <span class="font-tag">Art Deco Sans</span>
+            </button>
+            <button type="button" class="font-btn" data-font="helvetiker" data-cat="sans">
+              <span class="font-sample" style="font-family: 'Inter', sans-serif; font-weight: 800;">Abi</span>
+              <span class="font-title">Sans Bold</span>
+              <span class="font-tag">Clean Geometric</span>
+            </button>
+
+            <!-- Slab & Serif (4) -->
+            <button type="button" class="font-btn" data-font="alfaslab" data-cat="serif">
               <span class="font-sample" style="font-family: 'Alfa Slab One', serif;">Abi</span>
               <span class="font-title">Alfa Slab</span>
               <span class="font-tag">Heavy Slab</span>
             </button>
-            <button type="button" class="font-btn" data-font="oleo">
+            <button type="button" class="font-btn" data-font="ultra" data-cat="serif">
+              <span class="font-sample" style="font-family: 'Ultra', serif;">Abi</span>
+              <span class="font-title">Ultra</span>
+              <span class="font-tag">Woodtype Slab</span>
+            </button>
+            <button type="button" class="font-btn" data-font="calistoga" data-cat="serif">
+              <span class="font-sample" style="font-family: 'Calistoga', serif;">Abi</span>
+              <span class="font-title">Calistoga</span>
+              <span class="font-tag">Poster Serif</span>
+            </button>
+            <button type="button" class="font-btn" data-font="shrikhand" data-cat="serif">
+              <span class="font-sample" style="font-family: 'Shrikhand', serif;">Abi</span>
+              <span class="font-title">Shrikhand</span>
+              <span class="font-tag">Retro Serif</span>
+            </button>
+
+            <!-- Script & Marker (4) -->
+            <button type="button" class="font-btn" data-font="oleo" data-cat="script">
               <span class="font-sample" style="font-family: 'Oleo Script', cursive;">Abi</span>
               <span class="font-title">Oleo Script</span>
               <span class="font-tag">Bold Script</span>
             </button>
-            <button type="button" class="font-btn" data-font="bungee">
+            <button type="button" class="font-btn" data-font="lobster" data-cat="script">
+              <span class="font-sample" style="font-family: 'Lobster', cursive;">Abi</span>
+              <span class="font-title">Lobster</span>
+              <span class="font-tag">Classic Script</span>
+            </button>
+            <button type="button" class="font-btn" data-font="pacifico" data-cat="script">
+              <span class="font-sample" style="font-family: 'Pacifico', cursive;">Abi</span>
+              <span class="font-title">Pacifico</span>
+              <span class="font-tag">Brush Script</span>
+            </button>
+            <button type="button" class="font-btn" data-font="marker" data-cat="script">
+              <span class="font-sample" style="font-family: 'Permanent Marker', cursive;">Abi</span>
+              <span class="font-title">Perm. Marker</span>
+              <span class="font-tag">Hand Marker</span>
+            </button>
+
+            <!-- Block & Sci-Fi Display (4) -->
+            <button type="button" class="font-btn" data-font="bungee" data-cat="display">
               <span class="font-sample" style="font-family: 'Bungee', sans-serif;">ABI</span>
               <span class="font-title">Bungee</span>
               <span class="font-tag">Block Caps</span>
             </button>
-            <button type="button" class="font-btn" data-font="helvetiker">
-              <span class="font-sample" style="font-family: 'Inter', sans-serif; font-weight: 800;">Abi</span>
-              <span class="font-title">Sans Bold</span>
-              <span class="font-tag">Clean Geometric</span>
+            <button type="button" class="font-btn" data-font="bangers" data-cat="display">
+              <span class="font-sample" style="font-family: 'Bangers', sans-serif;">Abi</span>
+              <span class="font-title">Bangers</span>
+              <span class="font-tag">Comic Hero</span>
+            </button>
+            <button type="button" class="font-btn" data-font="audiowide" data-cat="display">
+              <span class="font-sample" style="font-family: 'Audiowide', sans-serif;">Abi</span>
+              <span class="font-title">Audiowide</span>
+              <span class="font-tag">Sci-Fi Techno</span>
+            </button>
+            <button type="button" class="font-btn" data-font="rubikmono" data-cat="display">
+              <span class="font-sample" style="font-family: 'Rubik Mono One', monospace;">AB</span>
+              <span class="font-title">Rubik Mono</span>
+              <span class="font-tag">Chunky Mono</span>
             </button>
           </div>
 
@@ -459,9 +553,9 @@
 
   <dialog id="creditsDialog" class="credits-dialog" aria-labelledby="creditsTitle">
     <h2 id="creditsTitle">Credits &amp; sources</h2>
-    <p>Built-in open-source fonts (SIL Open Font License):</p>
+    <p>Built-in open-source fonts (SIL Open Font License &amp; Apache 2.0 via <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>):</p>
     <ul>
-      <li><a href="https://fonts.google.com/specimen/Lilita+One" target="_blank" rel="noopener noreferrer">Lilita One</a>, <a href="https://fonts.google.com/specimen/Titan+One" target="_blank" rel="noopener noreferrer">Titan One</a>, <a href="https://fonts.google.com/specimen/Alfa+Slab+One" target="_blank" rel="noopener noreferrer">Alfa Slab One</a>, <a href="https://fonts.google.com/specimen/Oleo+Script" target="_blank" rel="noopener noreferrer">Oleo Script</a>, &amp; <a href="https://fonts.google.com/specimen/Bungee" target="_blank" rel="noopener noreferrer">Bungee</a> via Google Fonts</li>
+      <li>Lilita One, Titan One, Concert One, Boogaloo, Luckiest Guy, Paytone One, Passion One, Righteous, Alfa Slab One, Ultra, Calistoga, Shrikhand, Oleo Script, Lobster, Pacifico, Permanent Marker, Bungee, Bangers, Audiowide, &amp; Rubik Mono One</li>
     </ul>
     <p>Software libraries:</p>
     <ul>

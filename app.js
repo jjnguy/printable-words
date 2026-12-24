@@ -9,6 +9,7 @@ import {
 } from './wordGenerators.js';
 
 const BUILTIN_FONTS = {
+  // Round & Playful
   lilita: {
     label: 'Lilita One',
     kind: 'opentype',
@@ -19,25 +20,104 @@ const BUILTIN_FONTS = {
     kind: 'opentype',
     url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/titanone/TitanOne-Regular.ttf'
   },
-  alfaslab: {
-    label: 'Alfa Slab One',
+  concert: {
+    label: 'Concert One',
     kind: 'opentype',
-    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/alfaslabone/AlfaSlabOne-Regular.ttf'
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/concertone/ConcertOne-Regular.ttf'
   },
-  oleo: {
-    label: 'Oleo Script Bold',
+  boogaloo: {
+    label: 'Boogaloo',
     kind: 'opentype',
-    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/oleoscript/OleoScript-Bold.ttf'
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/boogaloo/Boogaloo-Regular.ttf'
   },
-  bungee: {
-    label: 'Bungee',
+  luckiest: {
+    label: 'Luckiest Guy',
     kind: 'opentype',
-    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/bungee/Bungee-Regular.ttf'
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/apache/luckiestguy/LuckiestGuy-Regular.ttf'
+  },
+  // Bold Sans & Geometric
+  paytone: {
+    label: 'Paytone One',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/paytoneone/PaytoneOne-Regular.ttf'
+  },
+  passion: {
+    label: 'Passion One Black',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/passionone/PassionOne-Black.ttf'
+  },
+  righteous: {
+    label: 'Righteous',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/righteous/Righteous-Regular.ttf'
   },
   helvetiker: {
     label: 'Helvetiker Bold',
     kind: 'three',
     url: 'https://cdn.jsdelivr.net/npm/three@0.164.1/examples/fonts/helvetiker_bold.typeface.json'
+  },
+  // Slab & Serif
+  alfaslab: {
+    label: 'Alfa Slab One',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/alfaslabone/AlfaSlabOne-Regular.ttf'
+  },
+  ultra: {
+    label: 'Ultra',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/apache/ultra/Ultra-Regular.ttf'
+  },
+  calistoga: {
+    label: 'Calistoga',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/calistoga/Calistoga-Regular.ttf'
+  },
+  shrikhand: {
+    label: 'Shrikhand',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/shrikhand/Shrikhand-Regular.ttf'
+  },
+  // Script & Marker
+  oleo: {
+    label: 'Oleo Script Bold',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/oleoscript/OleoScript-Bold.ttf'
+  },
+  lobster: {
+    label: 'Lobster',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/lobster/Lobster-Regular.ttf'
+  },
+  pacifico: {
+    label: 'Pacifico',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/pacifico/Pacifico-Regular.ttf'
+  },
+  marker: {
+    label: 'Permanent Marker',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/apache/permanentmarker/PermanentMarker-Regular.ttf'
+  },
+  // Block & Sci-Fi Display
+  bungee: {
+    label: 'Bungee',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/bungee/Bungee-Regular.ttf'
+  },
+  bangers: {
+    label: 'Bangers',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/bangers/Bangers-Regular.ttf'
+  },
+  audiowide: {
+    label: 'Audiowide',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/audiowide/Audiowide-Regular.ttf'
+  },
+  rubikmono: {
+    label: 'Rubik Mono One',
+    kind: 'opentype',
+    url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/rubikmonoone/RubikMonoOne-Regular.ttf'
   }
 };
 
@@ -115,6 +195,7 @@ function createDefaultConfig() {
 const state = {
   text: 'print',
   activeFontKey: 'lilita',
+  fontCategory: 'all',
   customFontSource: null,
   customFontName: null,
   viewMode: 'studio', // 'studio' | 'top' | 'layers'
@@ -499,9 +580,19 @@ function syncUIFromState() {
     b.classList.toggle('active', b.dataset.case === state.cfg.textCase);
   });
 
+  document.querySelectorAll('.font-cat-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.cat === state.fontCategory);
+  });
+
+  let visibleFonts = 0;
   document.querySelectorAll('.font-btn').forEach((b) => {
+    const show = state.fontCategory === 'all' || b.dataset.cat === state.fontCategory;
+    b.classList.toggle('hidden-control', !show);
+    if (show) visibleFonts++;
     b.classList.toggle('active', !state.customFontSource && b.dataset.font === state.activeFontKey);
   });
+  const fontCountEl = document.getElementById('fontCountBadge');
+  if (fontCountEl) fontCountEl.textContent = `${visibleFonts} font${visibleFonts === 1 ? '' : 's'}`;
 
   document.getElementById('customFontLabel').textContent = state.customFontName || '.TTF / .OTF';
 
@@ -737,18 +828,26 @@ function bindEvents() {
     });
   });
 
-  // Built-in Font Buttons
+  // Font Category Filter Pills
+  document.querySelectorAll('.font-cat-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.fontCategory = btn.dataset.cat;
+      syncUIFromState();
+    });
+  });
+
+  // Built-in Font Buttons (preserve current camera orientation!)
   document.querySelectorAll('.font-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       state.activeFontKey = btn.dataset.font;
       state.customFontSource = null;
       state.customFontName = null;
       syncUIFromState();
-      await rebuildWordNow(true);
+      await rebuildWordNow(false);
     });
   });
 
-  // Custom .TTF / .OTF / .WOFF Font File Upload
+  // Custom .TTF / .OTF / .WOFF Font File Upload (preserve current camera orientation!)
   document.getElementById('customFontInput').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -758,7 +857,7 @@ function bindEvents() {
       state.customFontSource = prepareFontSource(parsed, 'opentype');
       state.customFontName = file.name.replace(/\.(ttf|otf|woff)$/i, '');
       syncUIFromState();
-      await rebuildWordNow(true);
+      await rebuildWordNow(false);
       showToast(`Loaded custom font: ${file.name}`);
     } catch (err) {
       console.error(err);
@@ -771,16 +870,19 @@ function bindEvents() {
     state.customFontSource = null;
     state.customFontName = null;
     syncUIFromState();
-    await rebuildWordNow(true);
+    await rebuildWordNow(false);
     showToast(`Restored ${BUILTIN_FONTS[state.activeFontKey].label}`);
   });
 
-  // View Switcher
+  // View Switcher (only reframe camera when switching into/out of overhead Top-Down Layout)
   const setViewMode = (mode) => {
+    const prevMode = state.viewMode;
     state.viewMode = mode;
     applyMaterialPalette();
     syncUIFromState();
-    frameCameraForView();
+    if (mode === 'top' || prevMode === 'top') {
+      frameCameraForView();
+    }
     if (mode === 'layers') {
       showToast('Layer Color-Swap Preview: Shows Base, Interior Texture & Raised Border filament zones!');
     }
