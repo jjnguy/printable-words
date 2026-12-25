@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isEmojiGrapheme } from './emojiResolver.js?v=7';
-import { buildEmojiClipperData } from './emojiGeometry.js?v=7';
+import { isEmojiGrapheme } from './emojiResolver.js?v=8';
+import { buildEmojiClipperData } from './emojiGeometry.js?v=8';
 
 const CLIPPER_SCALE = 1000; // 1 micron integer precision in ClipperLib
 

@@ -6,13 +6,14 @@ import {
   buildWordPrintModel,
   exportGeometriesToBinarySTL,
   splitGraphemes
-} from './wordGenerators.js?v=7';
+} from './wordGenerators.js?v=8';
 import {
   ensureEmojisLoaded,
   isEmojiGrapheme,
   getEmojiFilenameSlug
-} from './emojiResolver.js?v=7';
-import { initEmojiPicker } from './emojiPicker.js?v=7';
+} from './emojiResolver.js?v=8';
+import { initEmojiPicker } from './emojiPicker.js?v=8';
+import { initIntroModal } from './introModal.js?v=8';
 
 const STORAGE_KEY_ACTIVE = 'printable_words_active_v1';
 const STORAGE_KEY_HISTORY = 'printable_words_history_v1';
@@ -225,6 +226,7 @@ const threeFontLoader = new FontLoader();
 let scene, camera, renderer, orbit;
 let wordGroup, plateGroup;
 let rebuildTimer = null;
+let introModalController = null;
 
 // 100-step persisted Undo/Redo history state
 const historyState = {
@@ -553,12 +555,16 @@ function decodeShareParamToSnapshot(paramStr) {
   }
 }
 
-export function buildShareableUrl() {
+export function buildShareUrlForSnapshot(snap) {
   const url = new URL(window.location.href);
   url.search = '';
   url.hash = '';
-  url.searchParams.set('c', encodeSnapshotToShareParam(extractDesignSnapshot()));
+  url.searchParams.set('c', encodeSnapshotToShareParam(snap));
   return url.toString();
+}
+
+export function buildShareableUrl() {
+  return buildShareUrlForSnapshot(extractDesignSnapshot());
 }
 
 async function copyShareLinkToClipboard() {
@@ -1251,6 +1257,28 @@ async function exportMultiColorZip() {
  * ============================================================================ */
 
 function bindEvents() {
+  // First-Visit Intro / How-To Modal with 3 Live Examples
+  introModalController = initIntroModal({
+    dialogEl: document.getElementById('introDialog'),
+    openBtnEl: document.getElementById('btnIntro'),
+    closeBtnEls: [
+      document.getElementById('btnCloseIntroTop'),
+      document.getElementById('btnCloseIntroStart')
+    ],
+    examplesContainerEl: document.getElementById('introExamplesGrid'),
+    buildExampleHref: (ex) => buildShareUrlForSnapshot(ex.snapshot),
+    onSelectExample: async (ex) => {
+      flushPendingHistoryBeforeDiscreteChange();
+      applyDesignSnapshotToState(ex.snapshot);
+      state.viewMode = ex.viewMode || 'studio';
+      applyMaterialPalette();
+      syncUIFromState();
+      pushHistorySnapshotNow();
+      await rebuildWordNow(true);
+      showToast(`Loaded example: ${ex.title}`);
+    }
+  });
+
   // Credits Dialog
   const creditsDialog = document.getElementById('creditsDialog');
   document.getElementById('btnCredits').addEventListener('click', () => {
@@ -1595,6 +1623,7 @@ function bindEvents() {
     bindEvents();
     syncUIFromState();
     onWindowResize();
+    introModalController?.maybeOpenOnFirstVisit();
     showToast('Loading 3D-print font & generating word...', 3000);
     await rebuildWordNow(true);
     if (loadedFromShareUrl) {

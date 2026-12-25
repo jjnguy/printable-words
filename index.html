@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Audiowide&family=Bangers&family=Boogaloo&family=Bungee&family=Calistoga&family=Concert+One&family=Inter:wght@400;500;600;700;800&family=Lilita+One&family=Lobster&family=Luckiest+Guy&family=Oleo+Script:wght@700&family=Pacifico&family=Passion+One:wght@900&family=Paytone+One&family=Permanent+Marker&family=Righteous&family=Rubik+Mono+One&family=Shrikhand&family=Titan+One&family=Ultra&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
   <script type="importmap">
   {
     "imports": {
@@ -56,6 +56,7 @@
         <button id="btnToggleRightDesktop" class="btn btn-secondary desktop-only" type="button" title="Collapse or expand the right customize pane">
           ⚙️ Customize ▸
         </button>
+        <button id="btnIntro" class="btn btn-secondary" type="button" aria-haspopup="dialog" aria-controls="introDialog" title="Open Intro &amp; How-To Guide">❓<span class="btn-text-desktop"> Guide</span></button>
         <button id="btnCredits" class="btn btn-secondary" type="button" aria-haspopup="dialog" aria-controls="creditsDialog">ⓘ<span class="btn-text-desktop"> Credits</span></button>
       </div>
     </header>
@@ -587,6 +588,72 @@
     <div class="ep-footer" id="emojiPickerStatus">Select any emoji to insert into your 3D print</div>
   </dialog>
 
+  <dialog id="introDialog" class="intro-dialog" aria-labelledby="introTitle">
+    <div class="intro-header">
+      <div class="intro-title-wrap">
+        <h2 id="introTitle">✨ Welcome to Printable Words Studio</h2>
+        <p class="intro-subtitle">Turn words, phrases &amp; emojis into a single flat, support-free 3D print</p>
+      </div>
+      <button type="button" id="btnCloseIntroTop" class="intro-close-btn" aria-label="Close guide">✕</button>
+    </div>
+
+    <div class="intro-body">
+      <section class="intro-section">
+        <h3>What You Can Make</h3>
+        <div class="intro-feature-grid">
+          <div class="intro-feat">
+            <div class="intro-feat-head">
+              <span class="intro-feat-icon">🧩</span>
+              <strong>Single-Piece Flat Prints</strong>
+            </div>
+            <p>Letters weld together automatically—even floating dots on <code>i</code>, <code>j</code>, and <code>!</code> push together as one solid, support-free part.</p>
+          </div>
+          <div class="intro-feat">
+            <div class="intro-feat-head">
+              <span class="intro-feat-icon">🖼️</span>
+              <strong>Raised Borders &amp; 7 Textures</strong>
+            </div>
+            <p>Constant-width raised rims frame every letter and hole, filled with subtle recessed relief patterns like Honeycomb, Ripples, or Diamonds.</p>
+          </div>
+          <div class="intro-feat">
+            <div class="intro-feat-head">
+              <span class="intro-feat-icon">🔤</span>
+              <strong>21 Bold Fonts + ~3,700 Emojis</strong>
+            </div>
+            <p>Pick curated 3D-print fonts (or upload your own <code>.ttf</code>/<code>.otf</code>) and insert any emoji in <em>Details</em> or <em>Silhouette</em> mode.</p>
+          </div>
+          <div class="intro-feat">
+            <div class="intro-feat-head">
+              <span class="intro-feat-icon">🎨</span>
+              <strong>Multi-Color Swaps &amp; Sharing</strong>
+            </div>
+            <p>Preview pause-at-height colors, export a single STL or 3-part AMS/MMU ZIP, auto-save with 100-step Undo/Redo, and share via URL.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="intro-section intro-steps">
+        <h3>How to Use It</h3>
+        <ol>
+          <li><span><strong>Type &amp; add emojis:</strong> Enter a word or short phrase (or press <strong>😀 All Emojis…</strong>) and choose a bold font.</span></li>
+          <li><span><strong>Customize layout &amp; texture:</strong> Tune arrangement (Auto, Bounce, Arc, Stacked, Single Line), eyelets, raised border, and interior texture.</span></li>
+          <li><span><strong>Inspect your print:</strong> Check <strong>Layer Color-Swap</strong> and confirm the badge reads <strong>✓ 1 Solid Piece</strong> on the 220&nbsp;mm bed.</span></li>
+          <li><span><strong>Export &amp; print flat:</strong> Download a Z-up <strong>STL</strong> (or <strong>Multi-Color ZIP</strong> with <code>PRINT_MANIFEST.txt</code>) — no supports needed.</span></li>
+        </ol>
+      </section>
+
+      <section class="intro-section">
+        <h3>Try 3 Different Examples</h3>
+        <div id="introExamplesGrid" class="intro-examples-grid"></div>
+      </section>
+    </div>
+
+    <div class="intro-footer">
+      <span class="intro-footer-note">Re-open anytime from <strong>❓ Guide</strong> in the top bar.</span>
+      <button type="button" id="btnCloseIntroStart" class="btn btn-primary">🚀 Start Designing</button>
+    </div>
+  </dialog>
+
   <dialog id="creditsDialog" class="credits-dialog" aria-labelledby="creditsTitle">
     <h2 id="creditsTitle">Credits &amp; sources</h2>
     <p>Built-in open-source fonts (SIL Open Font License &amp; Apache 2.0 via <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>):</p>
@@ -609,6 +676,6 @@
     <form method="dialog"><button class="btn btn-secondary" type="submit">Close</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=7"></script>
+  <script type="module" src="app.js?v=8"></script>
 </body>
 </html>
