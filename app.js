@@ -6,7 +6,13 @@ import {
   buildWordPrintModel,
   exportGeometriesToBinarySTL,
   splitGraphemes
-} from './wordGenerators.js?v=6';
+} from './wordGenerators.js?v=7';
+import {
+  ensureEmojisLoaded,
+  isEmojiGrapheme,
+  getEmojiFilenameSlug
+} from './emojiResolver.js?v=7';
+import { initEmojiPicker } from './emojiPicker.js?v=7';
 
 const STORAGE_KEY_ACTIVE = 'printable_words_active_v1';
 const STORAGE_KEY_HISTORY = 'printable_words_history_v1';
@@ -192,7 +198,8 @@ function createDefaultConfig() {
     textureRaiseMm: 0.55,
     patternPitchMm: 3.0,
     patternAngleDeg: 35,
-    textCase: 'asis'
+    textCase: 'asis',
+    emojiStyle: 'detailed' // 'detailed' | 'silhouette'
   };
 }
 
@@ -239,6 +246,7 @@ const VALID_ENUMS = {
   hangingLoop: ['none', 'left_tab', 'top_left', 'top_center', 'dual_top'],
   pattern: ['stripes', 'honeycomb', 'chevron', 'concentric', 'diamonds', 'dots', 'grid', 'none'],
   textCase: ['asis', 'lower', 'upper'],
+  emojiStyle: ['detailed', 'silhouette'],
   viewMode: ['studio', 'top', 'layers']
 };
 
@@ -271,7 +279,8 @@ function sanitizeConfigObject(rawCfg) {
     textureRaiseMm: clampNum(c.textureRaiseMm, 0.15, 2.8, def.textureRaiseMm),
     patternPitchMm: clampNum(c.patternPitchMm, 1.6, 6.5, def.patternPitchMm),
     patternAngleDeg: clampNum(c.patternAngleDeg, -90, 90, def.patternAngleDeg),
-    textCase: pickEnum('textCase')
+    textCase: pickEnum('textCase'),
+    emojiStyle: pickEnum('emojiStyle')
   };
 
   if (out.textureRaiseMm > out.borderRaiseMm - 0.2) {
@@ -483,7 +492,8 @@ const SHARE_KEY_MAP = [
   ['textureRaiseMm', 'tr'],
   ['patternPitchMm', 'pp'],
   ['patternAngleDeg', 'pa'],
-  ['textCase', 'tc']
+  ['textCase', 'tc'],
+  ['emojiStyle', 'es']
 ];
 
 function encodeSnapshotToShareParam(snap) {
@@ -933,7 +943,10 @@ function disposeWordGroup() {
 async function rebuildWordNow(reframe = false) {
   try {
     const fontKey = state.customFontSource ? 'custom' : state.activeFontKey;
-    const fontSource = await loadFontByKey(fontKey);
+    const [fontSource] = await Promise.all([
+      loadFontByKey(fontKey),
+      ensureEmojisLoaded(state.text, splitGraphemes)
+    ]);
 
     // Ensure texture relief stays strictly below raised border height so the border always differentiates!
     if (state.cfg.textureRaiseMm > state.cfg.borderRaiseMm - 0.2) {
@@ -1050,6 +1063,10 @@ function syncUIFromState() {
     b.classList.toggle('active', b.dataset.case === state.cfg.textCase);
   });
 
+  document.querySelectorAll('.estyle-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.estyle === (state.cfg.emojiStyle || 'detailed'));
+  });
+
   document.querySelectorAll('.font-cat-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.cat === state.fontCategory);
   });
@@ -1125,25 +1142,21 @@ function syncUIFromState() {
  * ============================================================================ */
 
 function sanitizeFilenameSlug(str) {
-  const slug = (str || 'word')
-    .replace(/[❤♥♡💖💗💓💕💘💝💞💟❣🖤🤍💙💚💛🧡💜🤎🩷🩵🩶🫶]/gu, 'heart')
-    .replace(/[⭐★☆🌟🌠]/gu, 'star')
-    .replace(/[✨✦✧✴]/gu, 'sparkle')
-    .replace(/[😊🙂😀😃😄😁☺☻😍🥰]/gu, 'smile')
-    .replace(/🐾/gu, 'paw')
-    .replace(/👑/gu, 'crown')
-    .replace(/⚡/gu, 'bolt')
-    .replace(/[🌸✿❀🌼🌺🌻]/gu, 'flower')
-    .replace(/[🌙☾☽]/gu, 'moon')
-    .replace(/[☁⛅]/gu, 'cloud')
-    .replace(/[🍀☘]/gu, 'clover')
-    .replace(/[🎵🎶♪♫]/gu, 'music')
-    .replace(/🔥/gu, 'flame')
-    .replace(/[💎♦◆]/gu, 'gem')
-    .replace(/[☀🌞]/gu, 'sun')
-    .trim()
-    .replace(/\s+/g, '_')
+  const parts = [];
+  for (const g of splitGraphemes((str || 'word').trim())) {
+    if (/^\s+$/u.test(g)) {
+      parts.push('_');
+    } else if (isEmojiGrapheme(g)) {
+      parts.push(`_${getEmojiFilenameSlug(g)}_`);
+    } else {
+      parts.push(g);
+    }
+  }
+  const slug = parts
+    .join('')
     .replace(/[^a-zA-Z0-9_-]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
     .slice(0, 36);
   return slug || 'printable_word';
 }
@@ -1295,24 +1308,56 @@ function bindEvents() {
     flushPendingHistoryBeforeDiscreteChange();
   });
 
-  // Quick Emoji Insert Bar (inserts at cursor or appends cleanly)
-  document.querySelectorAll('.emoji-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      flushPendingHistoryBeforeDiscreteChange();
-      const emoji = btn.dataset.emoji;
-      const inp = document.getElementById('wordInput');
-      const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : state.text.length;
-      const end = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : state.text.length;
-      const nextVal = state.text.slice(0, start) + emoji + state.text.slice(end);
-      state.text = nextVal;
-      inp.value = nextVal;
-      const newCaret = start + emoji.length;
+  // Helper to insert any emoji at the current caret position
+  const insertEmojiAtCaret = (emoji) => {
+    flushPendingHistoryBeforeDiscreteChange();
+    const inp = document.getElementById('wordInput');
+    const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : state.text.length;
+    const end = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : state.text.length;
+    const nextVal = state.text.slice(0, start) + emoji + state.text.slice(end);
+    state.text = nextVal;
+    inp.value = nextVal;
+    const newCaret = start + emoji.length;
+    syncUIFromState();
+    pushHistorySnapshotNow();
+    rebuildWordNow(false);
+    if (window.innerWidth > 960) {
       inp.focus();
       inp.setSelectionRange(newCaret, newCaret);
+    }
+  };
+
+  // Quick Emoji Insert Bar
+  document.querySelectorAll('.emoji-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      insertEmojiAtCaret(btn.dataset.emoji);
+    });
+  });
+
+  // Emoji Style Toggle (Detailed vs Silhouette)
+  document.querySelectorAll('.estyle-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      flushPendingHistoryBeforeDiscreteChange();
+      state.cfg.emojiStyle = btn.dataset.estyle;
       syncUIFromState();
       pushHistorySnapshotNow();
       rebuildWordNow(false);
     });
+  });
+
+  // Searchable All-Emoji Picker Dialog (Windows PC & Mobile friendly)
+  initEmojiPicker({
+    dialogEl: document.getElementById('emojiPickerDialog'),
+    openBtnEls: [
+      document.getElementById('btnOpenEmojiPicker'),
+      document.getElementById('btnMobileEmojiPicker')
+    ],
+    closeBtnEl: document.getElementById('btnCloseEmojiPicker'),
+    searchInputEl: document.getElementById('emojiSearchInput'),
+    catBarEl: document.getElementById('emojiCatBar'),
+    gridEl: document.getElementById('emojiPickerGrid'),
+    statusEl: document.getElementById('emojiPickerStatus'),
+    onSelectEmoji: insertEmojiAtCaret
   });
 
   // Sample Preset Chips (preserve current camera orientation!)

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Audiowide&family=Bangers&family=Boogaloo&family=Bungee&family=Calistoga&family=Concert+One&family=Inter:wght@400;500;600;700;800&family=Lilita+One&family=Lobster&family=Luckiest+Guy&family=Oleo+Script:wght@700&family=Pacifico&family=Passion+One:wght@900&family=Paytone+One&family=Permanent+Marker&family=Righteous&family=Rubik+Mono+One&family=Shrikhand&family=Titan+One&family=Ultra&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
   <script type="importmap">
   {
     "imports": {
@@ -85,24 +85,31 @@
           >print</textarea>
 
           <div class="emoji-bar-wrap">
-            <span class="emoji-bar-label">Insert Emoji:</span>
-            <div class="emoji-bar" id="emojiBar" aria-label="Insert 3D-printable emoji">
+            <div class="emoji-bar-header">
+              <span class="emoji-bar-label">Emoji:</span>
+              <div class="emoji-style-toggle" role="group" aria-label="Emoji 3D style">
+                <button type="button" class="estyle-btn active" data-estyle="detailed" title="Include raised internal facial &amp; icon details inside emojis">✨ Details</button>
+                <button type="button" class="estyle-btn" data-estyle="silhouette" title="Pure outer emoji silhouette with border &amp; interior texture">◯ Silhouette</button>
+              </div>
+              <button type="button" id="btnOpenEmojiPicker" class="btn-emoji-browse" title="Browse &amp; search all ~3,700+ emojis">😀 All Emojis…</button>
+            </div>
+            <div class="emoji-bar" id="emojiBar" aria-label="Quick insert emoji">
               <button type="button" class="emoji-btn" data-emoji="❤️" title="Heart">❤️</button>
               <button type="button" class="emoji-btn" data-emoji="⭐" title="Star">⭐</button>
-              <button type="button" class="emoji-btn" data-emoji="✨" title="Sparkle">✨</button>
-              <button type="button" class="emoji-btn" data-emoji="😊" title="Smiley">😊</button>
-              <button type="button" class="emoji-btn" data-emoji="😍" title="Heart Eyes">😍</button>
+              <button type="button" class="emoji-btn" data-emoji="😎" title="Cool Sunglasses">😎</button>
+              <button type="button" class="emoji-btn" data-emoji="🦖" title="T-Rex">🦖</button>
+              <button type="button" class="emoji-btn" data-emoji="🍕" title="Pizza">🍕</button>
+              <button type="button" class="emoji-btn" data-emoji="🚀" title="Rocket">🚀</button>
               <button type="button" class="emoji-btn" data-emoji="🐾" title="Paw Print">🐾</button>
               <button type="button" class="emoji-btn" data-emoji="👑" title="Crown">👑</button>
               <button type="button" class="emoji-btn" data-emoji="⚡" title="Lightning">⚡</button>
               <button type="button" class="emoji-btn" data-emoji="🌸" title="Flower">🌸</button>
               <button type="button" class="emoji-btn" data-emoji="🌙" title="Crescent Moon">🌙</button>
-              <button type="button" class="emoji-btn" data-emoji="☁️" title="Cloud">☁️</button>
               <button type="button" class="emoji-btn" data-emoji="🍀" title="Clover">🍀</button>
               <button type="button" class="emoji-btn" data-emoji="🎵" title="Music Note">🎵</button>
               <button type="button" class="emoji-btn" data-emoji="🔥" title="Flame">🔥</button>
               <button type="button" class="emoji-btn" data-emoji="💎" title="Diamond">💎</button>
-              <button type="button" class="emoji-btn" data-emoji="☀️" title="Sun">☀️</button>
+              <button type="button" class="emoji-btn" data-emoji="⚽" title="Soccer Ball">⚽</button>
             </div>
           </div>
 
@@ -112,7 +119,7 @@
             <button type="button" class="chip-btn" data-sample="i ❤️ u">i ❤️ u</button>
             <button type="button" class="chip-btn" data-sample="imagine!">imagine!</button>
             <button type="button" class="chip-btn" data-sample="make stuff">make stuff</button>
-            <button type="button" class="chip-btn" data-sample="★star★">★star★</button>
+            <button type="button" class="chip-btn" data-sample="roar🦖">roar🦖</button>
           </div>
 
           <div class="case-bar">
@@ -324,6 +331,7 @@
             aria-label="Quick word input"
             placeholder="Type word..."
           />
+          <button type="button" id="btnMobileEmojiPicker" class="mobile-emoji-trigger" title="Browse all emojis">😀</button>
         </div>
 
         <!-- Mobile Bottom Drawer Toggle Pills -->
@@ -559,15 +567,40 @@
     </div>
   </div>
 
+  <dialog id="emojiPickerDialog" class="emoji-picker-dialog" aria-labelledby="epTitle">
+    <div class="ep-header">
+      <h2 id="epTitle">😀 Insert Emoji (3D-Printable)</h2>
+      <button type="button" id="btnCloseEmojiPicker" class="ep-close-btn" aria-label="Close emoji picker">✕</button>
+    </div>
+    <div class="ep-search-wrap">
+      <input
+        type="search"
+        id="emojiSearchInput"
+        class="ep-search"
+        placeholder="Search ~3,700+ emojis (e.g. heart, dino, pizza, cat, rocket, flag)..."
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+    <div class="ep-cats" id="emojiCatBar" role="tablist" aria-label="Emoji categories"></div>
+    <div class="ep-grid" id="emojiPickerGrid"></div>
+    <div class="ep-footer" id="emojiPickerStatus">Select any emoji to insert into your 3D print</div>
+  </dialog>
+
   <dialog id="creditsDialog" class="credits-dialog" aria-labelledby="creditsTitle">
     <h2 id="creditsTitle">Credits &amp; sources</h2>
     <p>Built-in open-source fonts (SIL Open Font License &amp; Apache 2.0 via <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>):</p>
     <ul>
       <li>Lilita One, Titan One, Concert One, Boogaloo, Luckiest Guy, Paytone One, Passion One, Righteous, Alfa Slab One, Ultra, Calistoga, Shrikhand, Oleo Script, Lobster, Pacifico, Permanent Marker, Bungee, Bangers, Audiowide, &amp; Rubik Mono One</li>
     </ul>
+    <p>Emoji vector graphics &amp; data:</p>
+    <ul>
+      <li><a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener noreferrer">Twemoji</a> (CC-BY 4.0 vector emoji artwork)</li>
+      <li><a href="https://github.com/muan/unicode-emoji-json" target="_blank" rel="noopener noreferrer">unicode-emoji-json</a> (Unicode emoji search catalog)</li>
+    </ul>
     <p>Software libraries:</p>
     <ul>
-      <li><a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener noreferrer">Three.js</a> (3D WebGL rendering)</li>
+      <li><a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener noreferrer">Three.js</a> (3D WebGL rendering &amp; SVGLoader)</li>
       <li><a href="https://github.com/opentypejs/opentype.js" target="_blank" rel="noopener noreferrer">OpenType.js</a> (TrueType / OpenType glyph parsing)</li>
       <li><a href="https://sourceforge.net/projects/jsclipper/" target="_blank" rel="noopener noreferrer">Javascript Clipper</a> (2D polygon booleans &amp; constant-width border offsetting)</li>
       <li><a href="https://github.com/Stuk/jszip" target="_blank" rel="noopener noreferrer">JSZip</a> (Multi-part AMS/MMU ZIP exports)</li>
@@ -575,6 +608,6 @@
     <form method="dialog"><button class="btn btn-secondary" type="submit">Close</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>
