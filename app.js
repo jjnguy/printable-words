@@ -6,14 +6,14 @@ import {
   buildWordPrintModel,
   exportGeometriesToBinarySTL,
   splitGraphemes
-} from './wordGenerators.js?v=8';
+} from './wordGenerators.js?v=9';
 import {
   ensureEmojisLoaded,
   isEmojiGrapheme,
   getEmojiFilenameSlug
-} from './emojiResolver.js?v=8';
-import { initEmojiPicker } from './emojiPicker.js?v=8';
-import { initIntroModal } from './introModal.js?v=8';
+} from './emojiResolver.js?v=9';
+import { initEmojiPicker } from './emojiPicker.js?v=9';
+import { initIntroModal } from './introModal.js?v=9';
 
 const STORAGE_KEY_ACTIVE = 'printable_words_active_v1';
 const STORAGE_KEY_HISTORY = 'printable_words_history_v1';

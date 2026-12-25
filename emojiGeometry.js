@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
-import { getCachedEmojiSvg, graphemeToTwemojiHexCandidates } from './emojiResolver.js?v=8';
+import { getCachedEmojiSvg, graphemeToTwemojiHexCandidates } from './emojiResolver.js?v=9';
 
 const CLIPPER_SCALE = 1000;
 const parsedUnitCache = new Map();

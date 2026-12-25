@@ -1,4 +1,4 @@
-import { getTwemojiSvgUrl, registerEmojiSlug } from './emojiResolver.js?v=8';
+import { getTwemojiSvgUrl, registerEmojiSlug } from './emojiResolver.js?v=9';
 
 const CATALOG_URL = 'https://cdn.jsdelivr.net/npm/unicode-emoji-json@0.6.0/data-by-group.json';
 const RECENT_KEY = 'printable_words_recent_emojis_v1';

@@ -5,7 +5,7 @@ export const INTRO_EXAMPLES = [
     id: 'script-keychain',
     title: 'Script Keychain Tag',
     preview: 'love❤️',
-    meta: 'Pacifico · Ripples · Left Keyring Loop',
+    meta: 'Script style · Ripples · Keychain loop',
     badge: 'Keychain',
     viewMode: 'studio',
     snapshot: {
@@ -39,7 +39,7 @@ export const INTRO_EXAMPLES = [
     id: 'arched-dino',
     title: 'Arched Wall Sign',
     preview: 'roar🦖',
-    meta: 'Ultra Slab · Curved Arc · Honeycomb · Dual Eyelets',
+    meta: 'Curved arc · Honeycomb · Hanging loops',
     badge: 'Wall Sign',
     viewMode: 'studio',
     snapshot: {
@@ -71,9 +71,9 @@ export const INTRO_EXAMPLES = [
   },
   {
     id: 'bounced-plaque',
-    title: 'Bounced Color-Swap Plaque',
+    title: 'Playful Multi-Color Sign',
     preview: 'stay cool😎',
-    meta: 'Bungee Caps · Playful Bounce · Diamonds · Color-Swap',
+    meta: 'Bouncy letters · Diamonds · Multi-color',
     badge: 'Multi-Color',
     viewMode: 'layers',
     snapshot: {
