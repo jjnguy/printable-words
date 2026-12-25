@@ -13,3 +13,6 @@ Once GitHub Pages finishes deploying, the generator is hosted at:
 - **21 Curated Bold Fonts + Custom `.TTF` / `.OTF` Upload:** Preloaded with 21 3D-printer-friendly fonts across *Round*, *Sans*, *Serif*, *Script*, and *Display* categories, adjustable stroke boldness, optional hanging/keychain eyelets, and custom font file loading.
 - **Auto-Persistence, Shareable Links & 100-Step Undo/Redo:** Automatically saves your text, active settings, and up to 100 undo/redo history checkpoints in `localStorage` across refreshes, and generates compact shareable `?c=...` links encoding your full word and design configuration.
 - **Filament Color-Swap Ready & Binary STL / Multi-Part ZIP Export:** Distinct Z-heights for the base floor, interior texture, and taller raised border enable easy single-extruder pause-at-height color swaps—or export a 3-part multi-color ZIP archive with a `PRINT_MANIFEST.txt` for Bambu AMS / Prusa MMU setups.
+
+## License
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) for full details.
